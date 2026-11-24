@@ -504,6 +504,18 @@
   .liste.befunde li.mehr-befunde .n { color: var(--akzent); }
   .liste.befunde li.befund-zu .n { color: var(--text-2); }
   .kachel.kg-daten { background: linear-gradient(145deg, #6aa8ff, #2f6fe0); }
+  .liste.nachrichten .name, .liste.nachrichten .name small, #st-liste .name small, #zz-liste .name small { white-space: normal; }
+  #hb-angaben li { flex-wrap: wrap; }
+  #hb-angaben .name { flex: 1 1 100%; }
+  #hb-angaben .wert { text-align: left; white-space: normal; }
+  .liste.nachrichten .name small { line-height: 1.4; margin-top: 3px; }
+  .liste.nachrichten li.ungelesen .n { font-weight: 650; }
+  .liste.nachrichten li.ungelesen .n::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--akzent); margin-right: 7px; vertical-align: middle; }
+  #nr-inhalt .karte p { margin: 0; line-height: 1.5; }
+  #nr-inhalt .karte p + p { margin-top: 10px; }
+  #nr-inhalt .nr-kopf { font-weight: 650; }
+  #nr-inhalt .nr-marke { color: var(--text-2); font-size: 13px; }
+  #nr-inhalt a { color: var(--akzent); overflow-wrap: anywhere; }
   #gb-liste .name small { -webkit-line-clamp: unset; display: block; white-space: normal; }
   .naechster { padding-top: 10px; padding-bottom: 10px; }
   .naechster .etikett { margin-bottom: 2px; }
@@ -705,6 +717,7 @@
   <symbol id="i-burger" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/></symbol>
   <symbol id="i-schliessen" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-bank" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3.5 9.5 12 4l8.5 5.5M5 20h14M6.5 10.5V17M10 10.5V17M14 10.5V17M17.5 10.5V17"/></symbol>
+  <symbol id="i-brief" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m4.5 7.5 7.5 5.5 7.5-5.5"/></symbol>
   <symbol id="i-person" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M5 4.5h14v15H5zM9 9.5h6M9 13h6M9 16.5h3"/></symbol>
   <symbol id="i-prozent" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M18 6 6 18"/><circle cx="7.5" cy="7.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="16.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
   <symbol id="i-haken" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m8.5 12 2.5 2.5 4.5-5"/></symbol>
@@ -860,7 +873,7 @@
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
     <div class="titel"><h1>Vermögen</h1><div class="unterzeile" id="vermoegen-summe"></div></div>
     <div class="karte">
-      <div class="etikett">Verlauf seit Jahresbeginn</div>
+      <div class="etikett">Depotverlauf seit Jahresbeginn</div>
       <div id="vermoegen-chart" class="chart"></div>
     </div>
     <div class="abschnitt">Positionen</div>
@@ -1104,6 +1117,30 @@
       <select id="rt-ziel-pos"></select>
       <div class="knoepfe"><button class="knopf zweit breit" data-aktion="sim-reset">Auf echte Sparpläne zurücksetzen</button></div>
     </div>
+  </section>
+
+  <!-- Nachrichten: Archiv der Tagesnachrichten -->
+  <section id="ansicht-nachrichten" class="ansicht" hidden>
+    <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
+    <div class="titel"><h1>Nachrichten</h1><div class="unterzeile">Deine Tagesbilanz mit Hintergrund und Fachwissen, Dienstag bis Samstag um 9 Uhr.</div></div>
+    <div class="karte liste-karte"><ul class="liste nachrichten" id="nr-liste"></ul></div>
+    <div class="karte">
+      <p class="unter" id="nr-info" style="margin: 0"></p>
+      <div class="knoepfe"><button class="knopf zweit breit" data-aktion="nachrichten-schalter" id="nr-schalter"></button></div>
+    </div>
+  </section>
+
+  <!-- Eine Nachricht: eigene Bilanz (nur auf dem Gerät gerechnet), Markt, Gründe, Termine, Fachwissen, Quellen -->
+  <section id="ansicht-nachricht" class="ansicht" hidden>
+    <div class="navi"><button class="zurueck" data-aktion="nachrichten"><svg><use href="#i-zurueck"/></svg> Nachrichten</button></div>
+    <div class="titel"><h1 id="nr-titel" class="lang"></h1></div>
+    <div class="karte held" id="nr-bilanz">
+      <div class="etikett">Dein Depot zum Vortag</div>
+      <div class="betrag" id="nr-aend"></div>
+      <div class="unter" id="nr-bilanz-unter" style="margin-top: 4px"></div>
+    </div>
+    <div id="nr-inhalt"></div>
+    <p class="fuss">Markt, Gründe und Fachwissen schreibt Claude (KI) mit Websuche – das kann Fehler enthalten. An Anthropic gehen nur die Namen deiner Positionen und ihre Veränderung in Prozent, keine Beträge. Keine Anlageberatung.</p>
   </section>
 
   <!-- Meine Daten: Gebühren je Depot, mit denen die App rechnet (z. B. Freibetrag-Plan) -->
@@ -1486,6 +1523,11 @@
       <h1>Menü</h1>
       <button class="rund" data-aktion="menue-zu" aria-label="Menü schließen"><svg><use href="#i-schliessen"/></svg></button>
     </div>
+    <div class="karte liste-karte">
+      <ul class="liste menue">
+        <li class="tippbar" data-aktion="nachrichten"><span class="kachel kg-heute"><svg><use href="#i-brief"/></svg></span><span class="name">Nachrichten<small id="mehr-nachrichten"></small></span></li>
+      </ul>
+    </div>
     <div class="abschnitt">Auswerten</div>
     <div class="karte liste-karte">
       <ul class="liste menue">
@@ -1530,7 +1572,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-11-24.0819'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-11-24.0841'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 const BACKUP_TAGE = 30;
@@ -2205,6 +2247,7 @@ async function kurseHolen() {
   if (daten) historieFortschreiben(preise);
   if (daten) bestandskopieSchreiben();
   if (daten && !window.pushGemeldet) { window.pushGemeldet = true; pushAboMelden().catch(() => {}); }
+  if (daten && !window.nachrichtenGeholt) { window.nachrichtenGeholt = true; nachrichtenEinstellen().catch((e) => console.error('Nachrichten', e)); nachrichtenHolen().catch(() => {}); }
   if (daten && !window.nachtragGeholt) { window.nachtragGeholt = true; nachtragHolen().catch(() => {}); }
   if (daten) hauptRendern(); // inzwischen gesperrt? dann nichts anzeigen
 }
@@ -4097,7 +4140,7 @@ function angabenListe() {
   const fehlt = fehlendeAngaben().length;
   document.getElementById('angaben-unter').textContent = fehlt
     ? 'Tippe eine Zeile an und trag die Zahl ein. Mit diesen Zahlen vergleicht die App, ob sich Rürup und Swiss Life lohnen.'
-    : 'Alles eingetragen. Die Ergebnisse siehst du unter Prognose → Hebel.';
+    : 'Alles eingetragen. Die Ergebnisse siehst du im Consultant.';
 }
 
 // Angaben, die die Hebel-Rechnung noch braucht (Start-Hinweis bis alles eingetragen ist)
@@ -5244,7 +5287,9 @@ function entwicklungZeichnen() {
 }
 
 // Sprungziel aus einer angetippten Mitteilung; wird nach dem Laden/Entsperren eingelöst
-let sprungZiel = new URLSearchParams(location.search).get('ziel');
+const sprungAngaben = new URLSearchParams(location.search);
+let sprungZiel = sprungAngaben.get('ziel');
+if (sprungZiel === 'nachricht') sprungZiel = `nachricht:${sprungAngaben.get('id') || ''}`;
 if (sprungZiel) history.replaceState(null, '', location.pathname);
 
 function hauptAnzeigen() {
@@ -5254,6 +5299,13 @@ function hauptAnzeigen() {
     entwicklungZeitraum = 'vortag';
     zeige('ansicht-gewinn');
     gewinnAnzeigen();
+    return;
+  }
+  if (sprungZiel && sprungZiel.startsWith('nachricht:')) {
+    const id = sprungZiel.slice(10);
+    sprungZiel = null;
+    zeige('ansicht-nachrichten');
+    nachrichtOeffnen(id);
     return;
   }
   if (sprungZiel === 'tagesgeld') {
@@ -5266,7 +5318,7 @@ function hauptAnzeigen() {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
   if (!e.data || !e.data.ziel) return;
-  sprungZiel = e.data.ziel;
+  sprungZiel = e.data.ziel === 'nachricht' ? `nachricht:${e.data.id || ''}` : e.data.ziel;
   // gesperrt oder noch ohne Daten: Ziel bleibt bis nach dem Entsperren liegen.
   // Kurz warten, damit eine fällige Sperre (visibilitychange) zuerst greift.
   setTimeout(() => { if (sprungZiel && daten && !(schutzAktiv() && !schluessel)) hauptAnzeigen(); }, 400);
@@ -5364,6 +5416,7 @@ function hauptRendern() {
   const ohne = depots.filter((d) => !dk[d]).length;
   document.getElementById('mehr-gebuehren').textContent = ohne ? `${ohne} von ${depots.length} Depots ohne Angaben` : `${depots.length} Depots hinterlegt`;
   naechsterSchritt();
+  nachrichtenZahl();
 
   const zeit = new Date(kurse.abgerufen).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
   const daten_ = Object.values(kurse.preise).map((k) => k.datum).filter(Boolean).sort();
@@ -6816,6 +6869,162 @@ async function nachtragHolen() {
   alert(`Aus deinen Unterlagen übernommen:\n\n${j.quelle || 'Angaben für die Rentenrechnung'}`);
 }
 
+// ---------- Nachrichten ----------
+// Der Vermittler schreibt Di–Sa um 9 Uhr eine Nachricht (Markt, Gründe, Fachwissen) ohne Depotbeträge. Die eigene Bilanz
+// rechnet das Gerät selbst; beides zusammen liegt verschlüsselt in daten.nachrichten (höchstens 60).
+const NACHRICHTEN_MAX = 60;
+const nachrichtenListe = () => (daten.nachrichten && daten.nachrichten.liste) || [];
+
+// Einstellung an den Vermittler: nur Namen und Kurssymbole der Positionen
+async function nachrichtenEinstellen() {
+  if (!daten.vermittler || !daten.vermittlerToken) return;
+  daten.nachrichten = daten.nachrichten || { an: true, liste: [] };
+  const inhalt = JSON.stringify({
+    an: daten.nachrichten.an !== false, symbole: kursSymbole(),
+    positionen: daten.positionen.filter((p) => aktuellerBestand(p).stueck > 0)
+      .map((p) => ({ name: p.name, symbol: p.quelle === 'coingecko' ? kryptoSymbol(p) : p.symbol })).filter((p) => p.symbol),
+  });
+  if (daten.nachrichten.gesendet === inhalt) return;
+  const r = await vermittler('/nachrichten/einstellung', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: inhalt });
+  const j = await r.json();
+  if (!r.ok || !j.ok) throw new Error(j.fehler || `HTTP ${r.status}`);
+  daten.nachrichten.gesendet = inhalt;
+  speichern();
+}
+
+// Bilanz, die der Hintergrunddienst beim Eintreffen der Mitteilung gerechnet und verschlüsselt abgelegt hat
+async function nachrichtBilanzLesen(id) {
+  try {
+    const key = await mitteilungsSpeicher('readonly', (x) => x.get('schluessel'));
+    const stand = await mitteilungsSpeicher('readonly', (x) => x.get(`bilanz:${id}`));
+    if (!key || !stand) return null;
+    const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(stand.iv) }, key, unb64(stand.daten));
+    return JSON.parse(new TextDecoder().decode(klar));
+  } catch { return null; }
+}
+
+function nachrichtBilanzHeute() {
+  const b = kurse ? bewertung() : null;
+  if (!b || !b.zeilen.length) return null;
+  const sortiert = b.zeilen.slice().sort((x, y) => y.aend - x.aend);
+  const kurz = (z) => ({ name: z.name, pct: z.aend });
+  return { aend: b.tagAend, pct: b.vorherWert ? (b.tagAend / b.vorherWert) * 100 : 0, gesamt: b.wert + tgSumme(), beste: kurz(sortiert[0]), schwaechste: kurz(sortiert[sortiert.length - 1]) };
+}
+
+// Eigene Termine der nächsten 7 Tage (Sparraten, Tagesgeld, Monats-Check)
+function nachrichtTermine() {
+  const h = heute(), liste = [];
+  const bald = (d) => d >= h && (d - h) / 864e5 <= 7;
+  const raten = new Map();
+  for (const p of daten.positionen.filter((x) => x.sparplan)) {
+    const d = naechsterTermin(p.sparplan.tag, h);
+    if (bald(d)) raten.set(isoDatum(d), (raten.get(isoDatum(d)) || 0) + 1);
+  }
+  for (const [datum, n] of raten) liste.push({ datum, text: n === 1 ? '1 Sparrate' : `${n} Sparraten` });
+  for (const t of tgTerminListe()) if (bald(new Date(t.datum + 'T00:00:00'))) liste.push({ datum: t.datum, text: t.titel });
+  const check = naechsterCheck();
+  if (check && bald(check)) liste.push({ datum: isoDatum(check), text: 'Monats-Check' });
+  return liste.sort((x, y) => x.datum.localeCompare(y.datum));
+}
+
+async function nachrichtenHolen() {
+  if (!daten.vermittler || !daten.vermittlerToken) return;
+  const r = await vermittler('/nachrichten', { cache: 'no-store' });
+  if (!r.ok) return;
+  const j = await r.json();
+  if (!Array.isArray(j.nachrichten)) return;
+  daten.nachrichten = daten.nachrichten || { an: true, liste: [] };
+  const bekannt = new Set(nachrichtenListe().map((n) => n.id));
+  const neu = j.nachrichten.filter((n) => n && /^\d{4}-\d{2}-\d{2}$/.test(n.id) && !bekannt.has(n.id));
+  if (!neu.length) return;
+  const heuteIso = isoDatum(heute());
+  for (const n of neu) {
+    // die Bilanz gehört zum Tag: vom Hintergrunddienst oder von heute – für ältere Tage wird nichts nachgerechnet
+    const bilanz = await nachrichtBilanzLesen(n.id) || (n.id === heuteIso ? nachrichtBilanzHeute() : null);
+    daten.nachrichten.liste.push({ ...n, bilanz, termine: n.id === heuteIso ? nachrichtTermine() : [], gelesen: false });
+  }
+  daten.nachrichten.liste.sort((x, y) => y.id.localeCompare(x.id));
+  daten.nachrichten.liste = daten.nachrichten.liste.slice(0, NACHRICHTEN_MAX);
+  speichern();
+  nachrichtenZahl();
+}
+
+function nachrichtenZahl() {
+  const n = nachrichtenListe().filter((x) => !x.gelesen).length;
+  document.getElementById('mehr-nachrichten').textContent = n ? `${n} ungelesen` : nachrichtenListe()[0] ? `zuletzt ${deDatum(nachrichtenListe()[0].id).slice(0, 6)}` : 'noch keine';
+}
+
+const nachrichtTag = (id) => new Date(id + 'T00:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+
+function nachrichtenAnzeigen() {
+  const ul = document.getElementById('nr-liste');
+  ul.innerHTML = '';
+  for (const n of nachrichtenListe()) {
+    const li = document.createElement('li');
+    li.className = `tippbar${n.gelesen ? '' : ' ungelesen'}`;
+    li.dataset.nachricht = n.id;
+    li.innerHTML = '<span class="name"><span class="n"></span><small></small></span>';
+    li.querySelector('.n').textContent = nachrichtTag(n.id);
+    li.querySelector('small').textContent = `${n.anreisser || ''}${n.fachwissen && n.fachwissen.titel ? ` · Fachwissen: ${n.fachwissen.titel}` : ''}`;
+    ul.appendChild(li);
+  }
+  if (!ul.children.length) ul.innerHTML = '<li><span class="name unter">Noch keine Nachrichten. Die erste kommt am nächsten Börsentag um 9 Uhr.</span></li>';
+  const an = !daten.nachrichten || daten.nachrichten.an !== false;
+  document.getElementById('nr-info').textContent = an
+    ? 'Jede Nachricht kostet etwa 9 Cent (Dollar) von deinem Anthropic-Guthaben. Ausgeschaltet bleibt nur die Bilanz.'
+    : 'Ausgeschaltet: Du bekommst nur die Bilanz, ohne Hintergrund und Fachwissen.';
+  document.getElementById('nr-schalter').textContent = an ? 'Tägliche Nachricht ausschalten' : 'Tägliche Nachricht einschalten';
+  zeige('ansicht-nachrichten');
+}
+
+async function nachrichtenSchalter() {
+  daten.nachrichten = daten.nachrichten || { an: true, liste: [] };
+  const vorher = daten.nachrichten.an !== false;
+  daten.nachrichten.an = !vorher;
+  try { await nachrichtenEinstellen(); speichern(); } catch (err) { daten.nachrichten.an = vorher; alert('Hat nicht geklappt: ' + err.message); }
+  nachrichtenAnzeigen();
+}
+
+async function nachrichtOeffnen(id) {
+  if (!nachrichtenListe().some((n) => n.id === id)) { try { await nachrichtenHolen(); } catch {} }
+  const n = nachrichtenListe().find((x) => x.id === id);
+  if (!n) { nachrichtenAnzeigen(); return; }
+  document.getElementById('nr-titel').textContent = nachrichtTag(n.id);
+  const b = n.bilanz;
+  document.getElementById('nr-bilanz').hidden = !b;
+  if (b) {
+    const aend = document.getElementById('nr-aend');
+    aend.className = `betrag ${klasse(b.aend)}`;
+    aend.textContent = mitVorzeichen(b.aend);
+    const p = (x) => `${x.name} ${x.pct > 0 ? '+' : ''}${zahl(x.pct, 1)} %`;
+    document.getElementById('nr-bilanz-unter').textContent = `${b.pct > 0 ? '+' : ''}${zahl(b.pct, 2)} % · Gesamtvermögen ${geld(b.gesamt)} · Beste: ${p(b.beste)} · Schwächste: ${p(b.schwaechste)}`;
+  }
+  // Texte aus dem Netz immer als reiner Text einsetzen, Links nur mit https
+  const box = document.getElementById('nr-inhalt');
+  box.innerHTML = '';
+  const abschnitt = (titel) => {
+    const kopf = document.createElement('div'); kopf.className = 'abschnitt'; kopf.textContent = titel;
+    const karte = document.createElement('div'); karte.className = 'karte';
+    box.append(kopf, karte);
+    return (text, art) => { const el = document.createElement('p'); if (art) el.className = art; el.textContent = text; karte.appendChild(el); return el; };
+  };
+  if (n.markt) abschnitt('Was gestern los war')(n.markt);
+  if ((n.warum || []).length) {
+    const z = abschnitt('Warum sich etwas bewegt hat');
+    for (const x of n.warum) { z(x.position, 'nr-kopf'); z(x.text); z(x.belegt ? 'mit Quelle belegt' : 'nicht belegt', 'nr-marke'); }
+  }
+  const termine = [...(n.termine || []), ...(n.ausblick || [])].sort((x, y) => x.datum.localeCompare(y.datum));
+  if (termine.length) { const z = abschnitt('Was ansteht'); for (const t of termine) z(`${deDatum(t.datum).slice(0, 6)} ${t.text}`); }
+  if (n.fachwissen && n.fachwissen.text) { const z = abschnitt('Fachwissen des Tages'); z(n.fachwissen.titel, 'nr-kopf'); z(n.fachwissen.text); if (n.fachwissen.bezug) z(n.fachwissen.bezug); }
+  const quellen = (n.quellen || []).filter((q) => /^https:\/\//.test(q.url));
+  if (quellen.length) {
+    const z = abschnitt('Quellen');
+    for (const q of quellen) { const a = document.createElement('a'); a.href = q.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = q.titel || q.url; z('').appendChild(a); }
+  }
+  if (!n.gelesen) { n.gelesen = true; speichern(); nachrichtenZahl(); }
+  zeige('ansicht-nachricht');
+}
+
 async function pushAboMelden() {
   const abo = await pushAbo();
   if (!abo || !daten.vermittler) return false;
@@ -6856,11 +7065,10 @@ async function pushAusschalten() {
 // ---------- Backup ----------
 
 async function exportieren() {
-  daten.letztesBackup = new Date().toISOString();
-  speichern();
+  const zeit = new Date().toISOString();
   const name = `depot-daten ${isoDatum(heute())}.json`; // Datum im Namen: iOS überschreibt nicht, so bleibt die Reihenfolge klar
   // Kurshistorie mitsichern (öffentliche Kurse, liegt sonst nur im Browser-Speicher dieses iPhones)
-  const datei = new File([JSON.stringify({ ...daten, kurshistorie: historieKurse }, null, 2)], name, { type: 'application/json' });
+  const datei = new File([JSON.stringify({ ...daten, letztesBackup: zeit, kurshistorie: historieKurse }, null, 2)], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [datei] })) {
     try { await navigator.share({ files: [datei] }); } catch (e) { if (e.name !== 'AbortError') alert('Teilen fehlgeschlagen: ' + e.message); return; }
   } else {
@@ -6870,6 +7078,8 @@ async function exportieren() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
+  daten.letztesBackup = zeit; // erst nach dem Teilen: ein abgebrochenes Backup zählt nicht
+  speichern();
   // Nach dem Monats-Check: Bitte erledigt, zurück zur Startseite
   if (!document.getElementById('ansicht-backup').hidden) { hauptAnzeigen(); return; }
   if (hauptseiteSichtbar()) hauptRendern();
@@ -7095,6 +7305,8 @@ document.addEventListener('click', (e) => {
   }
   const zb = e.target.closest('[data-zinsbuch]')?.dataset.zinsbuch;
   if (zb) { zinsbuchAnzeigen(zb); return; }
+  const nr = e.target.closest('[data-nachricht]')?.dataset.nachricht;
+  if (nr) { nachrichtOeffnen(nr); return; }
   const bf = e.target.closest('[data-befund]')?.dataset.befund;
   if (bf != null) { befundAnzeigen(bf); return; }
   const bfs = e.target.closest('[data-befund-status]')?.dataset.befundStatus;
@@ -7196,6 +7408,8 @@ document.addEventListener('click', (e) => {
     consultant: () => reiterZeigen('ansicht-checkup'),
     'rt-depot-zeilen': () => { rtDepotOffen = !rtDepotOffen; document.querySelectorAll('#rt-saeulen .rt-einzel').forEach((li) => { li.hidden = !rtDepotOffen; }); },
     gebuehren: gebuehrenAnzeigen,
+    nachrichten: () => { nachrichtenAnzeigen(); nachrichtenHolen().then(() => { if (!document.getElementById('ansicht-nachrichten').hidden) nachrichtenAnzeigen(); }).catch(() => {}); },
+    'nachrichten-schalter': nachrichtenSchalter,
     'rt-zurueck': () => reiterZeigen(letzterReiter === 'ansicht-checkup' ? 'ansicht-checkup' : 'ansicht-rente'), // vom Consultant kommend dorthin zurück
     'sim-reset': () => { delete daten.simulation; speichern(); renteAnzeigen(); toast('Zurück auf deine echten Sparpläne', null, null, 1800); },
     'push-an': pushEinschalten,

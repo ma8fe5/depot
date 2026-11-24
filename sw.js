@@ -46,13 +46,13 @@ self.addEventListener('fetch', (event) => {
 // Bestandskopie, die die App verschlüsselt in IndexedDB ablegt (eigener Schlüssel, ohne Face ID nutzbar).
 // Klappt etwas nicht, erscheint der neutrale Text aus dem Wecksignal.
 
-function idb(aktion) {
+function idb(aktion, modus = 'readonly') {
   return new Promise((ok, fehler) => {
     const r = indexedDB.open('depot-mitteilung', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('kv');
     r.onerror = () => fehler(r.error);
     r.onsuccess = () => {
-      const tx = r.result.transaction('kv', 'readonly');
+      const tx = r.result.transaction('kv', modus);
       const anfrage = aktion(tx.objectStore('kv'));
       anfrage.onsuccess = () => ok(anfrage.result);
       anfrage.onerror = () => fehler(anfrage.error);
@@ -115,9 +115,25 @@ async function tagesbilanz() {
   const zahl = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const vz = (n) => (n > 0 ? '+' : '');
   const prozent = (n) => `${vz(n)}${zahl.format(n)}%`;
-  const zeile1 = `${vz(aend)}${geld.format(aend)} ggü. Vortag (${prozent(vorherWert ? (aend / vorherWert) * 100 : 0)})`;
-  const zeile2 = `Gesamt: ${geldRund.format(wert + (b.tagesgeld || 0))}`;
-  return `${zeile1}\n${zeile2}`;
+  const gesamt = wert + (b.tagesgeld || 0), pct = vorherWert ? (aend / vorherWert) * 100 : 0;
+  zeilen.sort((x, y) => y.pct - x.pct);
+  const beste = zeilen[0], schwaechste = zeilen[zeilen.length - 1];
+  const zeile1 = `${vz(aend)}${geld.format(aend)} ggü. Vortag (${prozent(pct)})`;
+  const eine = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const kurz = (z) => `${z.name} ${vz(z.pct)}${eine.format(z.pct)}%`;
+  const auffaellig = Math.abs(beste.pct) >= Math.abs(schwaechste.pct) ? beste : schwaechste;
+  const zeile2 = `Gesamt: ${geldRund.format(gesamt)} · ${kurz(auffaellig)}`;
+  return { text: `${zeile1}\n${zeile2}`, bilanz: { aend, pct, gesamt, beste, schwaechste } };
+}
+
+// Bilanz zur Nachricht ablegen (mit demselben Geräteschlüssel verschlüsselt); die App übernimmt sie beim Öffnen
+async function bilanzMerken(id, bilanz) {
+  const schluessel = await idb((s) => s.get('schluessel'));
+  if (!schluessel) return;
+  const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const geheim = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, schluessel, new TextEncoder().encode(JSON.stringify(bilanz)));
+  await idb((s) => s.put({ iv: b64(iv), daten: b64(geheim) }, `bilanz:${id}`), 'readwrite');
 }
 
 const mitFrist = (versprechen, ms) => Promise.race([versprechen, new Promise((_, nein) => setTimeout(() => nein(new Error('Zeit')), ms))]);
@@ -133,28 +149,33 @@ self.addEventListener('push', (event) => {
     let text = nachricht.text;
     // „Depot“ = Tagesbilanz (auch der Test aus den Einstellungen); Termine haben eigene Titel und kommen unverändert
     if (nachricht.titel === 'Depot') {
-      try { text = await mitFrist(tagesbilanz(), 20000); } catch (e) { /* neutraler Text bleibt */ }
+      try {
+        const t = await mitFrist(tagesbilanz(), 20000);
+        text = t.text;
+        if (nachricht.id) { try { await bilanzMerken(nachricht.id, t.bilanz); } catch (e) { /* App rechnet dann selbst */ } }
+      } catch (e) { /* neutraler Text bleibt */ }
+      if (nachricht.anreisser) text += `\n${nachricht.anreisser}`;
     }
     // iOS zeigt den App-Namen „DEPOT“ schon im Kopf – als Titel daher nicht noch einmal „Depot“
     await self.registration.showNotification(nachricht.titel === 'Depot' ? 'Tagesbilanz' : nachricht.titel, {
       body: text,
       icon: 'icon-mf-180.png',
       tag: nachricht.titel === 'Depot' ? 'depot-morgen' : `depot-${nachricht.titel}`,
-      data: nachricht.titel === 'Depot' ? { ziel: 'tops' } : /^Tagesgeld /.test(nachricht.titel) ? { ziel: 'tagesgeld' } : {},
+      data: nachricht.titel === 'Depot' ? (nachricht.id ? { ziel: 'nachricht', id: nachricht.id } : { ziel: 'tops' }) : /^Tagesgeld /.test(nachricht.titel) ? { ziel: 'tagesgeld' } : {},
     });
   })());
 });
 
-// Antippen der Tagesbilanz springt zu Tops & Lows (offene App per Nachricht, sonst per ?ziel=)
+// Antippen der Tagesbilanz springt zur Nachricht (ohne Nachricht: Tops & Lows) (offene App per Nachricht, sonst per ?ziel=)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const ziel = (event.notification.data || {}).ziel;
+  const { ziel, id } = event.notification.data || {};
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((fenster) => {
     for (const f of fenster) {
       if (!('focus' in f)) continue;
-      if (ziel) f.postMessage({ ziel });
+      if (ziel) f.postMessage({ ziel, id });
       return f.focus();
     }
-    return self.clients.openWindow(ziel ? `./?ziel=${ziel}` : './');
+    return self.clients.openWindow(ziel ? `./?ziel=${ziel}${id ? `&id=${encodeURIComponent(id)}` : ''}` : './');
   }));
 });
