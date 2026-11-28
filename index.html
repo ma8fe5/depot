@@ -1127,6 +1127,7 @@
     <div class="karte">
       <p class="unter" id="nr-info" style="margin: 0"></p>
       <div class="knoepfe"><button class="knopf zweit breit" data-aktion="nachrichten-schalter" id="nr-schalter"></button></div>
+      <button class="textknopf" data-aktion="nachrichten-alle-loeschen" id="nr-alle-loeschen" style="width: 100%; margin-top: 8px; color: var(--neg)">Alle Nachrichten löschen</button>
     </div>
   </section>
 
@@ -1141,6 +1142,7 @@
     </div>
     <div id="nr-inhalt"></div>
     <p class="fuss">Markt, Gründe und Fachwissen schreibt Claude (KI) mit Websuche – das kann Fehler enthalten. An Anthropic gehen nur die Namen deiner Positionen und ihre Veränderung in Prozent, keine Beträge. Keine Anlageberatung.</p>
+    <button class="textknopf" data-aktion="nachricht-loeschen" style="width: 100%; margin-top: 4px; color: var(--neg)">Nachricht löschen</button>
   </section>
 
   <!-- Meine Daten: Gebühren je Depot, mit denen die App rechnet (z. B. Freibetrag-Plan) -->
@@ -1572,7 +1574,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-11-28.1713'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-11-28.1721'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 const BACKUP_TAGE = 30;
@@ -6935,7 +6937,11 @@ async function nachrichtenHolen() {
   if (!Array.isArray(j.nachrichten)) return;
   daten.nachrichten = daten.nachrichten || { an: true, liste: [] };
   const bekannt = new Set(nachrichtenListe().map((n) => n.id));
-  const neu = j.nachrichten.filter((n) => n && /^\d{4}-\d{2}-\d{2}$/.test(n.id) && !bekannt.has(n.id));
+  // gelöschte Nachrichten nicht wieder holen; Merkliste nur so lang, wie der Vermittler sie noch hat
+  const serverIds = new Set(j.nachrichten.map((n) => n && n.id));
+  daten.nachrichten.geloescht = (daten.nachrichten.geloescht || []).filter((id) => serverIds.has(id));
+  const weg = new Set(daten.nachrichten.geloescht);
+  const neu = j.nachrichten.filter((n) => n && /^\d{4}-\d{2}-\d{2}$/.test(n.id) && !bekannt.has(n.id) && !weg.has(n.id));
   if (!neu.length) return;
   const heuteIso = isoDatum(heute());
   for (const n of neu) {
@@ -6973,6 +6979,7 @@ function nachrichtenAnzeigen() {
   document.getElementById('nr-info').textContent = an
     ? 'Jede Nachricht kostet etwa 9 Cent (Dollar) von deinem Anthropic-Guthaben. Ausgeschaltet bleibt nur die Bilanz.'
     : 'Ausgeschaltet: Du bekommst nur die Bilanz, ohne Hintergrund und Fachwissen.';
+  document.getElementById('nr-alle-loeschen').hidden = !nachrichtenListe().length;
   document.getElementById('nr-schalter').textContent = an ? 'Tägliche Nachricht ausschalten' : 'Tägliche Nachricht einschalten';
   zeige('ansicht-nachrichten');
 }
@@ -7022,7 +7029,29 @@ async function nachrichtOeffnen(id) {
     for (const q of quellen) { const a = document.createElement('a'); a.href = q.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = q.titel || q.url; z('').appendChild(a); }
   }
   if (!n.gelesen) { n.gelesen = true; speichern(); nachrichtenZahl(); }
+  window.nachrichtOffen = n.id;
   zeige('ansicht-nachricht');
+}
+
+function nachrichtenEntfernen(ids) {
+  const weg = new Set(ids);
+  daten.nachrichten.geloescht = [...new Set([...(daten.nachrichten.geloescht || []), ...ids])];
+  daten.nachrichten.liste = nachrichtenListe().filter((n) => !weg.has(n.id));
+  speichern();
+  nachrichtenZahl();
+  nachrichtenAnzeigen();
+}
+
+function nachrichtLoeschen() {
+  const id = window.nachrichtOffen;
+  if (!id || !confirm(`Nachricht vom ${nachrichtTag(id)} löschen?`)) return;
+  nachrichtenEntfernen([id]);
+}
+
+function nachrichtenAlleLoeschen() {
+  const ids = nachrichtenListe().map((n) => n.id);
+  if (!ids.length || !confirm(`Alle ${ids.length} Nachrichten löschen?`)) return;
+  nachrichtenEntfernen(ids);
 }
 
 async function pushAboMelden() {
@@ -7419,6 +7448,8 @@ document.addEventListener('click', (e) => {
     gebuehren: gebuehrenAnzeigen,
     nachrichten: () => { nachrichtenAnzeigen(); nachrichtenHolen().then(() => { if (!document.getElementById('ansicht-nachrichten').hidden) nachrichtenAnzeigen(); }).catch(() => {}); },
     'nachrichten-schalter': nachrichtenSchalter,
+    'nachricht-loeschen': nachrichtLoeschen,
+    'nachrichten-alle-loeschen': nachrichtenAlleLoeschen,
     'rt-zurueck': () => reiterZeigen(letzterReiter === 'ansicht-checkup' ? 'ansicht-checkup' : 'ansicht-rente'), // vom Consultant kommend dorthin zurück
     'sim-reset': () => { delete daten.simulation; speichern(); renteAnzeigen(); toast('Zurück auf deine echten Sparpläne', null, null, 1800); },
     'push-an': pushEinschalten,
@@ -7589,14 +7620,28 @@ try { localStorage.removeItem('depot-privat'); } catch { /* nur Komfort */ }
     // offenes Menü: nur Wischen nach links zum Schließen
     if (!document.getElementById('menue').hidden) { modus = 'menue'; ansicht = document.querySelector('.menue-panel'); return; }
     if (!ansicht) return;
-    if (t.clientX < 28 && ansicht.querySelector('.navi .zurueck')) modus = 'zurueck';
+    if (ansicht.querySelector('.navi .zurueck') && (t.clientX < 28 || !wischSperre(e.target))) modus = t.clientX < 28 ? 'zurueck' : 'zurueck-evtl';
     else if ((REITER.includes(ansicht.id) || ansicht.id === 'ansicht-gewinn') && window.scrollY <= 0) modus = 'ziehen';
   }, { passive: true });
+
+  // Hier nicht zurückwischen: Eingaben, Regler, Diagramme und seitlich scrollbare Bereiche brauchen die Bewegung selbst
+  function wischSperre(el) {
+    if (!(el instanceof Element) || el.closest('input, textarea, select, .chart, .chips, [data-kein-wischen]')) return true;
+    for (let x = el; x && x !== document.body; x = x.parentElement) {
+      if (x.scrollWidth > x.clientWidth + 2 && /auto|scroll/.test(getComputedStyle(x).overflowX)) return true;
+    }
+    return false;
+  }
 
   document.addEventListener('touchmove', (e) => {
     if (!modus) return;
     const t = e.touches[0];
     const dx = t.clientX - start.x, dy = t.clientY - start.y;
+    if (modus === 'zurueck-evtl') {
+      // erst entscheiden, wenn klar ist, wohin der Finger geht: deutlich nach rechts = zurück, sonst normal scrollen
+      if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+      if (dx > 0 && dx > Math.abs(dy) * 1.5) modus = 'zurueck'; else { modus = null; return; }
+    }
     if (modus === 'menue') {
       if (dx > -10 && Math.abs(dy) > Math.abs(dx)) { modus = null; return; } // senkrecht: im Menü scrollen
       ansicht.style.transition = 'none';
@@ -7617,6 +7662,7 @@ try { localStorage.removeItem('depot-privat'); } catch { /* nur Komfort */ }
   }, { passive: true });
 
   document.addEventListener('touchend', (e) => {
+    if (modus === 'zurueck-evtl') modus = null;
     if (!modus) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - start.x, dy = t.clientY - start.y;
