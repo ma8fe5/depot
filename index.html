@@ -1572,7 +1572,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-11-24.0841'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-11-28.1707'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 const BACKUP_TAGE = 30;
@@ -7026,7 +7026,16 @@ async function nachrichtOeffnen(id) {
 }
 
 async function pushAboMelden() {
-  const abo = await pushAbo();
+  let abo = await pushAbo();
+  // iOS kann das Abo still beenden: dann mit der vorhandenen Erlaubnis neu anlegen
+  if (!abo && pushMoeglich() && Notification.permission === 'granted' && daten.vermittler) {
+    const reg = await dienstBereit();
+    const j = await (await vermittler('/push/schluessel')).json();
+    abo = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: unb64(j.schluessel.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((j.schluessel.length + 3) % 4)),
+    });
+  }
   if (!abo || !daten.vermittler) return false;
   const a = await vermittler('/push/anmelden', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(abo.toJSON()),

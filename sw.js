@@ -3,7 +3,7 @@
 //    Hintergrund aktualisiert. Ob eine neue Version bereitliegt, prüft die App selbst über version.json.
 // 2. Morgen-Mitteilung: empfängt den Push, rechnet die Tagesbilanz auf dem iPhone und öffnet beim Antippen die App.
 
-const SPEICHER = 'depot-app-v5'; // v5: Icons unter neuem Namen, Startbild
+const SPEICHER = 'depot-app-v6'; // v6: Mitteilung sofort zeigen (iOS)
 const DATEIEN = ['index.html', 'manifest.webmanifest', 'icon-mf-180.png', 'icon-mf-192.png', 'icon-mf-512.png', 'icon-mf.svg'];
 
 self.addEventListener('install', (event) => {
@@ -145,24 +145,25 @@ self.addEventListener('push', (event) => {
   } catch (e) {
     // unlesbare Nachricht: Standardtext zeigen
   }
+  // iOS: Die Mitteilung muss sofort erscheinen. Bleibt sie aus (z. B. weil das Rechnen bei geschlossener App
+  // zu lange dauert), meldet iOS das Abo still ab. Deshalb erst den einfachen Text zeigen, dann die Bilanz nachreichen.
+  const bilanz = nachricht.titel === 'Depot';
+  const titel = bilanz ? 'Tagesbilanz' : nachricht.titel; // iOS zeigt „DEPOT“ schon im Kopf
+  const optionen = {
+    icon: 'icon-mf-180.png',
+    tag: bilanz ? `depot-morgen-${nachricht.id || 'test'}` : `depot-${nachricht.titel}`,
+    data: bilanz ? (nachricht.id ? { ziel: 'nachricht', id: nachricht.id } : { ziel: 'tops' }) : /^Tagesgeld /.test(nachricht.titel) ? { ziel: 'tagesgeld' } : {},
+  };
+  const mitAnreisser = (t) => (bilanz && nachricht.anreisser ? `${t}
+${nachricht.anreisser}` : t);
   event.waitUntil((async () => {
-    let text = nachricht.text;
-    // „Depot“ = Tagesbilanz (auch der Test aus den Einstellungen); Termine haben eigene Titel und kommen unverändert
-    if (nachricht.titel === 'Depot') {
-      try {
-        const t = await mitFrist(tagesbilanz(), 20000);
-        text = t.text;
-        if (nachricht.id) { try { await bilanzMerken(nachricht.id, t.bilanz); } catch (e) { /* App rechnet dann selbst */ } }
-      } catch (e) { /* neutraler Text bleibt */ }
-      if (nachricht.anreisser) text += `\n${nachricht.anreisser}`;
-    }
-    // iOS zeigt den App-Namen „DEPOT“ schon im Kopf – als Titel daher nicht noch einmal „Depot“
-    await self.registration.showNotification(nachricht.titel === 'Depot' ? 'Tagesbilanz' : nachricht.titel, {
-      body: text,
-      icon: 'icon-mf-180.png',
-      tag: nachricht.titel === 'Depot' ? 'depot-morgen' : `depot-${nachricht.titel}`,
-      data: nachricht.titel === 'Depot' ? (nachricht.id ? { ziel: 'nachricht', id: nachricht.id } : { ziel: 'tops' }) : /^Tagesgeld /.test(nachricht.titel) ? { ziel: 'tagesgeld' } : {},
-    });
+    await self.registration.showNotification(titel, { ...optionen, body: mitAnreisser(nachricht.text) });
+    if (!bilanz) return;
+    try {
+      const t = await mitFrist(tagesbilanz(), 8000);
+      await self.registration.showNotification(titel, { ...optionen, body: mitAnreisser(t.text), silent: true });
+      if (nachricht.id) await mitFrist(bilanzMerken(nachricht.id, t.bilanz), 3000).catch(() => {});
+    } catch (e) { /* einfacher Text bleibt stehen */ }
   })());
 });
 
