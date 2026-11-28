@@ -3,7 +3,7 @@
 //    Hintergrund aktualisiert. Ob eine neue Version bereitliegt, prüft die App selbst über version.json.
 // 2. Morgen-Mitteilung: empfängt den Push, rechnet die Tagesbilanz auf dem iPhone und öffnet beim Antippen die App.
 
-const SPEICHER = 'depot-app-v6'; // v6: Mitteilung sofort zeigen (iOS)
+const SPEICHER = 'depot-app-v7'; // v7: eine Mitteilung, Rechnen höchstens 5 Sekunden (iOS)
 const DATEIEN = ['index.html', 'manifest.webmanifest', 'icon-mf-180.png', 'icon-mf-192.png', 'icon-mf-512.png', 'icon-mf.svg'];
 
 self.addEventListener('install', (event) => {
@@ -145,8 +145,9 @@ self.addEventListener('push', (event) => {
   } catch (e) {
     // unlesbare Nachricht: Standardtext zeigen
   }
-  // iOS: Die Mitteilung muss sofort erscheinen. Bleibt sie aus (z. B. weil das Rechnen bei geschlossener App
-  // zu lange dauert), meldet iOS das Abo still ab. Deshalb erst den einfachen Text zeigen, dann die Bilanz nachreichen.
+  // iOS: Die Mitteilung muss schnell erscheinen. Bleibt sie aus (z. B. weil das Rechnen bei geschlossener App
+  // zu lange dauert), meldet iOS das Abo still ab. Deshalb höchstens 5 Sekunden rechnen, sonst einfacher Text.
+  // (Eine zweite Mitteilung mit gleichem tag ersetzt die erste auf iOS nicht, sondern erscheint zusätzlich.)
   const bilanz = nachricht.titel === 'Depot';
   const titel = bilanz ? 'Tagesbilanz' : nachricht.titel; // iOS zeigt „DEPOT“ schon im Kopf
   const optionen = {
@@ -157,13 +158,10 @@ self.addEventListener('push', (event) => {
   const mitAnreisser = (t) => (bilanz && nachricht.anreisser ? `${t}
 ${nachricht.anreisser}` : t);
   event.waitUntil((async () => {
-    await self.registration.showNotification(titel, { ...optionen, body: mitAnreisser(nachricht.text) });
-    if (!bilanz) return;
-    try {
-      const t = await mitFrist(tagesbilanz(), 8000);
-      await self.registration.showNotification(titel, { ...optionen, body: mitAnreisser(t.text), silent: true });
-      if (nachricht.id) await mitFrist(bilanzMerken(nachricht.id, t.bilanz), 3000).catch(() => {});
-    } catch (e) { /* einfacher Text bleibt stehen */ }
+    let t = null;
+    if (bilanz) { try { t = await mitFrist(tagesbilanz(), 5000); } catch (e) { /* einfacher Text */ } }
+    await self.registration.showNotification(titel, { ...optionen, body: mitAnreisser(t ? t.text : nachricht.text) });
+    if (t && nachricht.id) await mitFrist(bilanzMerken(nachricht.id, t.bilanz), 3000).catch(() => {});
   })());
 });
 
