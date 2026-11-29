@@ -3,7 +3,7 @@
 //    Hintergrund aktualisiert. Ob eine neue Version bereitliegt, prüft die App selbst über version.json.
 // 2. Morgen-Mitteilung: empfängt den Push, rechnet die Tagesbilanz auf dem iPhone und öffnet beim Antippen die App.
 
-const SPEICHER = 'depot-app-v7'; // v7: eine Mitteilung, Rechnen höchstens 5 Sekunden (iOS)
+const SPEICHER = 'depot-app-v8'; // v8: Kurse kommen mit der Mitteilung
 const DATEIEN = ['index.html', 'manifest.webmanifest', 'icon-mf-180.png', 'icon-mf-192.png', 'icon-mf-512.png', 'icon-mf.svg'];
 
 self.addEventListener('install', (event) => {
@@ -69,12 +69,18 @@ async function bestandLesen() {
   return JSON.parse(new TextDecoder().decode(klar));
 }
 
-async function tagesbilanz() {
+async function tagesbilanz(mitgeliefert) {
   const b = await bestandLesen();
-  const r = await fetch(`${b.vermittler.replace(/\/$/, '')}/quotes?s=${b.symbole.join(',')}`,
-    b.token ? { headers: { 'X-Depot-Token': b.token } } : undefined);
-  if (!r.ok) throw new Error(`Vermittler ${r.status}`);
-  const kurse = (await r.json()).kurse || {};
+  let kurse = {};
+  if (mitgeliefert && b.symbole.every((s) => mitgeliefert[s])) {
+    // Kurse kamen mit der Mitteilung: kein Netz nötig (schnell auch bei geschlossener App)
+    for (const [s, [schluss, vorher]] of Object.entries(mitgeliefert)) kurse[s] = { schluss, vorher };
+  } else {
+    const r = await fetch(`${b.vermittler.replace(/\/$/, '')}/quotes?s=${b.symbole.join(',')}`,
+      b.token ? { headers: { 'X-Depot-Token': b.token } } : undefined);
+    if (!r.ok) throw new Error(`Vermittler ${r.status}`);
+    kurse = (await r.json()).kurse || {};
+  }
   let wert = 0, aend = 0, vorherWert = 0;
   const zeilen = [];
   for (const p of b.positionen) {
@@ -159,7 +165,7 @@ self.addEventListener('push', (event) => {
 ${nachricht.anreisser}` : t);
   event.waitUntil((async () => {
     let t = null;
-    if (bilanz) { try { t = await mitFrist(tagesbilanz(), 5000); } catch (e) { /* einfacher Text */ } }
+    if (bilanz) { try { t = await mitFrist(tagesbilanz(nachricht.kurse), 5000); } catch (e) { /* einfacher Text */ } }
     await self.registration.showNotification(titel, { ...optionen, body: mitAnreisser(t ? t.text : nachricht.text) });
     if (t && nachricht.id) await mitFrist(bilanzMerken(nachricht.id, t.bilanz), 3000).catch(() => {});
   })());
