@@ -1586,7 +1586,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-04.2129'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-04.2135'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 const BACKUP_TAGE = 30;
@@ -5541,7 +5541,11 @@ function hauptRendern() {
   const startStatus = document.getElementById('start-status');
   startStatus.innerHTML = '';
   startStatus.append(`Aktualisiert ${zeit}`);
-  if (daten_.length) startStatus.append(document.createElement('br'), `Schlusskurse vom ${deDatum(daten_[0])}`);
+  if (daten_.length) {
+    // neuestes Datum zeigen; Ältere (Fonds, Börsen in Übersee) dazuschreiben, statt das älteste als Gesamtstand zu nennen
+    const neuest = daten_[daten_.length - 1], aelter = daten_.filter((d) => d < neuest);
+    startStatus.append(document.createElement('br'), `Schlusskurse vom ${deDatum(neuest)}${aelter.length ? ` · ${aelter.length} ${aelter.length === 1 ? 'Wert' : 'Werte'} noch vom ${deDatum(aelter[0])}` : ''}`);
+  }
   const meldungen = [...(kurse.hinweise || [])];
   if (kurse.fehler && kurse.fehler.length) meldungen.push(`Keine aktuellen Kurse für: ${kurse.fehler.join(', ')}`);
   for (const text of meldungen) {
