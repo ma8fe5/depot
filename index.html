@@ -1586,10 +1586,12 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-04.2135'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-04.2154'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
-const BACKUP_TAGE = 30;
+// Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
+// die Notfall-Kopie für einen verlorenen Passkey: alle 3 Monate reicht. Ohne Abgleich: monatlich.
+const backupTage = () => (abgleich.an ? 90 : 30);
 
 let daten = null;
 let kurse = null; // { abgerufen, preise: { posId: { eur, vorherEur, datum, reihe } } }
@@ -5471,7 +5473,7 @@ function hauptRendern() {
   depotHinweis.querySelector('span').textContent = `${wartet} warten auf Bestätigung`;
 
   const tageSeitBackup = daten.letztesBackup ? (Date.now() - new Date(daten.letztesBackup)) / 864e5 : Infinity;
-  document.getElementById('backup-hinweis').hidden = tageSeitBackup <= BACKUP_TAGE;
+  document.getElementById('backup-hinweis').hidden = tageSeitBackup <= backupTage();
   document.getElementById('backup-text').textContent = daten.letztesBackup
     ? `Das letzte ist ${Math.floor(tageSeitBackup)} Tage alt.`
     : 'Von diesem iPhone gibt es noch keins.';
@@ -6473,7 +6475,7 @@ function checkBestaetigen() {
   }
   if (!offeneBuchungen().length) daten.letzterCheck = monatKey(heute()); // erst erledigt, wenn alles beantwortet ist
   speichern();
-  zeige('ansicht-backup');
+  if (abgleich.an) { hauptAnzeigen(); toast('Gespeichert und automatisch gesichert.'); } else zeige('ansicht-backup');
 }
 
 // ---------- Einstellungen ----------
