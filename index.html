@@ -733,8 +733,9 @@
       <img class="start-logo" src="icon-mf.svg" alt="">
       <h1>Depot</h1>
       <p class="start-claim" id="sperre-text">Deine Daten sind verschlüsselt.</p>
-      <button class="start-knopf" data-aktion="entsperren">Mit Face ID entsperren</button>
+      <button class="start-knopf" data-aktion="entsperren" id="sperre-knopf">Mit Face ID entsperren</button>
       <p id="sperre-meldung" class="start-meldung"></p>
+      <button class="start-link" data-aktion="entsperren-iphone" id="sperre-iphone" hidden>Mit iPhone entsperren</button>
     </div>
     <button class="start-link start-unten" data-aktion="schutz-zuruecksetzen">Passkey verloren?</button>
   </section>
@@ -1461,6 +1462,17 @@
       </div>
     </div>
 
+    <div id="laptop-karte" hidden>
+      <div class="abschnitt">Fingerabdruck auf diesem Laptop</div>
+      <div class="karte">
+        <p class="unter" id="laptop-info" style="margin: 0"></p>
+        <div class="knoepfe">
+          <button class="knopf zweit" id="laptop-an" data-aktion="laptop-einrichten">Fingerabdruck einrichten</button>
+          <button class="knopf zweit" id="laptop-aus" data-aktion="laptop-entfernen">Ausschalten</button>
+        </div>
+      </div>
+    </div>
+
     <div class="abschnitt">Abgleich mit iPad</div>
     <div class="karte">
       <p class="unter" id="abgleich-info" style="margin: 0"></p>
@@ -1574,7 +1586,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-11-29.1433'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-04.2129'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 const BACKUP_TAGE = 30;
@@ -1699,6 +1711,13 @@ async function schluesselHolen(meta) {
   } });
   const geheimnis = antwort.getClientExtensionResults().prf?.results?.first;
   if (!geheimnis) throw new Error('Face ID hat keinen Schlüssel geliefert.');
+  prfGeheimnis = new Uint8Array(geheimnis); // nur im Arbeitsspeicher, solange entsperrt (für „Fingerabdruck auf diesem Laptop“)
+  return schluesselAusGeheimnis(geheimnis);
+}
+
+let prfGeheimnis = null;
+
+async function schluesselAusGeheimnis(geheimnis) {
   const basis = await crypto.subtle.importKey('raw', geheimnis, 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey(
     { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('depot-daten-v1') },
@@ -1782,16 +1801,18 @@ function schutzEntfernen() {
   localStorage.setItem(SPEICHER, JSON.stringify(daten));
   localStorage.removeItem(SPEICHER_VERSCHL);
   localStorage.removeItem(SCHUTZ_META);
+  localStorage.removeItem(LAPTOP);
   schluessel = null;
   einstellungenAnzeigen();
 }
 
-async function entsperren() {
+async function entsperren(mitIphone) {
   if (verbindung) return verbindenAbschliessen(); // iPad: erstes Verbinden mit dem iPhone
   const meldung = document.getElementById('sperre-meldung');
   meldung.textContent = '';
+  const laptop = mitIphone === true ? null : laptopMeta();
   try {
-    schluessel = await schluesselHolen(JSON.parse(localStorage.getItem(SCHUTZ_META)));
+    schluessel = laptop ? await laptopSchluessel(laptop) : await schluesselHolen(JSON.parse(localStorage.getItem(SCHUTZ_META)));
     const paket = JSON.parse(localStorage.getItem(SPEICHER_VERSCHL));
     daten = paket ? JSON.parse(await entschluesseln(paket)) : null;
     nachLaden();
@@ -1799,13 +1820,105 @@ async function entsperren() {
   } catch (e) {
     schluessel = null;
     meldung.textContent = e.name === 'NotAllowedError' ? 'Entsperren abgebrochen.' : 'Entsperren fehlgeschlagen: ' + e.message;
+    if (laptop && e.name !== 'NotAllowedError') meldung.textContent += ' Tipp: unten „Mit iPhone entsperren“.';
   }
+}
+
+// ---------- Fingerabdruck auf dem Laptop (Windows Hello) ----------
+// Einmal mit dem iPhone anmelden (QR-Code), dann Windows Hello einrichten. Liefert Windows Hello einen eigenen
+// Schlüssel (PRF), wird damit das iPhone-Geheimnis verschlüsselt abgelegt – gleiche Sicherheit wie auf dem iPhone.
+// Sonst bleibt der Datenschlüssel (nicht exportierbar) im Browser, und Windows Hello ist nur das Türschloss.
+const LAPTOP = 'depot-laptop';
+const laptopMeta = () => { try { return JSON.parse(localStorage.getItem(LAPTOP)); } catch { return null; } };
+const laptopMoeglich = () => !/iPhone|iPad/.test(navigator.userAgent) && !(/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+async function laptopEinrichten() {
+  if (!schluessel) return;
+  try {
+    const cred = await navigator.credentials.create({ publicKey: {
+      rp: { name: 'Depot', id: location.hostname },
+      user: { id: zufall(16), name: 'Depot-App (Laptop)', displayName: 'Depot-App (Laptop)' },
+      challenge: zufall(32),
+      pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+      authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' },
+      extensions: { prf: {} },
+    } });
+    const meta = { credId: b64(cred.rawId) };
+    if (cred.getClientExtensionResults().prf?.enabled && prfGeheimnis) {
+      // eigener Schlüssel von Windows Hello: iPhone-Geheimnis damit verschlüsseln
+      meta.salt = b64(zufall(32));
+      const eigener = await laptopPrfSchluessel(meta);
+      if (eigener) {
+        const iv = zufall(12);
+        meta.art = 'prf';
+        meta.iv = b64(iv);
+        meta.geheim = b64(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, eigener, prfGeheimnis));
+      }
+    }
+    if (meta.art !== 'prf') {
+      meta.art = 'tuer';
+      delete meta.salt;
+      await mitteilungsSpeicher('readwrite', (st) => st.put(schluessel, 'laptop-schluessel'));
+    }
+    localStorage.setItem(LAPTOP, JSON.stringify(meta));
+    einstellungenAnzeigen();
+    alert(meta.art === 'prf'
+      ? 'Fingerabdruck ist eingerichtet. Windows Hello liefert einen eigenen Schlüssel – so sicher wie auf dem iPhone.'
+      : 'Fingerabdruck ist eingerichtet. Ab jetzt entsperrst du die App auf diesem Laptop mit Windows Hello.');
+  } catch (e) {
+    if (e.name !== 'NotAllowedError') alert('Einrichtung fehlgeschlagen: ' + e.message);
+  }
+}
+
+// Windows Hello fragen; bei art 'prf' kommt daraus der Schlüssel für das abgelegte iPhone-Geheimnis
+async function laptopPrfSchluessel(meta) {
+  const antwort = await navigator.credentials.get({ publicKey: {
+    challenge: zufall(32), rpId: location.hostname, userVerification: 'required',
+    allowCredentials: [{ type: 'public-key', id: unb64(meta.credId) }],
+    ...(meta.salt ? { extensions: { prf: { eval: { first: unb64(meta.salt) } } } } : {}),
+  } });
+  const geheimnis = meta.salt && antwort.getClientExtensionResults().prf?.results?.first;
+  if (!geheimnis) return null;
+  const basis = await crypto.subtle.importKey('raw', geheimnis, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: new TextEncoder().encode('depot-laptop-v1') },
+    basis, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+
+async function laptopSchluessel(meta) {
+  const eigener = await laptopPrfSchluessel(meta);
+  if (meta.art === 'prf') {
+    if (!eigener) throw new Error('Windows Hello hat keinen Schlüssel geliefert.');
+    const klar = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(meta.iv) }, eigener, unb64(meta.geheim));
+    prfGeheimnis = new Uint8Array(klar);
+    return schluesselAusGeheimnis(klar);
+  }
+  const key = await mitteilungsSpeicher('readonly', (st) => st.get('laptop-schluessel'));
+  if (!key) throw new Error('Laptop-Schlüssel fehlt. Bitte mit dem iPhone entsperren und neu einrichten.');
+  return key;
+}
+
+function laptopEntfernen() {
+  if (!confirm('Fingerabdruck auf diesem Laptop ausschalten? Danach entsperrst du hier wieder mit dem iPhone (QR-Code).')) return;
+  localStorage.removeItem(LAPTOP);
+  mitteilungsSpeicher('readwrite', (st) => st.delete('laptop-schluessel')).catch(() => {});
+  einstellungenAnzeigen();
+  sperrbildText();
+}
+
+// Sperrbild: Knopf passend zum Gerät beschriften
+function sperrbildText() {
+  const laptop = !!laptopMeta();
+  document.getElementById('sperre-knopf').textContent = laptop ? 'Mit Fingerabdruck entsperren' : 'Mit Face ID entsperren';
+  document.getElementById('sperre-iphone').hidden = !laptop;
 }
 
 function sperren() {
   schluessel = null;
+  prfGeheimnis = null;
   daten = null;
   document.getElementById('sperre-meldung').textContent = '';
+  sperrbildText();
   zeige('ansicht-sperre');
 }
 
@@ -1813,6 +1926,7 @@ function schutzZuruecksetzen() {
   if (!confirm('Verschlüsselte Daten auf diesem iPhone löschen und danach dein Backup aus OneDrive laden?')) return;
   localStorage.removeItem(SPEICHER_VERSCHL);
   localStorage.removeItem(SCHUTZ_META);
+  localStorage.removeItem(LAPTOP);
   abgleich = {};
   abgleichMerken();
   schluessel = null;
@@ -6381,6 +6495,15 @@ function einstellungenAnzeigen() {
     : 'Nicht aktiv. Mit Face ID werden deine Daten auf dem iPhone verschlüsselt und die App beim Öffnen gesperrt.';
   document.getElementById('schutz-an').hidden = geschuetzt;
   document.getElementById('schutz-aus').hidden = !geschuetzt;
+  const lm = laptopMeta();
+  document.getElementById('laptop-karte').hidden = !geschuetzt || !laptopMoeglich();
+  document.getElementById('laptop-info').textContent = lm
+    ? (lm.art === 'prf'
+      ? 'An. Du entsperrst hier mit Windows Hello (Fingerabdruck). Windows Hello liefert einen eigenen Schlüssel – so sicher wie auf dem iPhone.'
+      : 'An. Du entsperrst hier mit Windows Hello (Fingerabdruck). Der Schlüssel liegt geschützt in diesem Browser; Windows Hello ist das Türschloss. Schutz vor Fremden gibt zusätzlich deine Windows-Anmeldung.')
+    : 'Statt jedes Mal mit dem iPhone (QR-Code) entsperrst du hier künftig mit Windows Hello, z. B. per Fingerabdruck.';
+  document.getElementById('laptop-an').hidden = !!lm;
+  document.getElementById('laptop-aus').hidden = !lm;
   const an = !!abgleich.an;
   document.getElementById('abgleich-info').textContent = an
     ? `An. Änderungen gleichen sich automatisch mit dem anderen Gerät ab – verschlüsselt, der Vermittler kann sie nicht lesen.${abgleich.zuletzt ? ` Zuletzt: ${new Date(abgleich.zuletzt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}${abgleich.offen ? ', Änderungen warten auf Verbindung' : ''}.` : ''} Ein weiteres Gerät meldest du einfach mit Face ID an.`
@@ -7405,6 +7528,9 @@ document.addEventListener('click', (e) => {
     entsperren,
     'schutz-einrichten': schutzEinrichten,
     'schutz-entfernen': schutzEntfernen,
+    'laptop-einrichten': laptopEinrichten,
+    'laptop-entfernen': laptopEntfernen,
+    'entsperren-iphone': () => entsperren(true),
     'schutz-zuruecksetzen': schutzZuruecksetzen,
     menue: menueOeffnen,
     'menue-zu': () => {},
@@ -7708,7 +7834,7 @@ try { localStorage.removeItem('depot-privat'); } catch { /* nur Komfort */ }
 function start() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.error(e));
   laden();
-  if (schutzAktiv() && !schluessel) { zeige('ansicht-sperre'); return; }
+  if (schutzAktiv() && !schluessel) { sperrbildText(); zeige('ansicht-sperre'); return; }
   nachLaden();
 }
 
