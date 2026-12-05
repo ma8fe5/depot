@@ -213,7 +213,7 @@
   .posname small { color: var(--text-2); font-size: 13px; text-align: right; } /* darf umbrechen statt über den Rand zu laufen */
   .karte.aus .raster { opacity: 0.35; pointer-events: none; }
   .c-wahl { display: flex; gap: 8px; margin: 4px 0 12px; }
-  .c-wahl .chip { flex: 1; padding: 9px 10px; }
+  .c-wahl .chip { flex: 1; padding: 9px 6px; white-space: nowrap; }
 
   .schalter { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 14px; font-size: 15px; color: var(--text-2); }
   .schalter input { -webkit-appearance: none; appearance: none; width: 51px; height: 31px; border-radius: 999px; margin: 0;
@@ -1339,7 +1339,7 @@
   <section id="ansicht-check" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Abbrechen</button></div>
     <div class="titel"><h1>Monats-Check</h1>
-      <div class="unterzeile">Je Rate „Ausgeführt“ oder „Nicht ausgeführt“ antippen und die echten Werte aus dem Depot eintragen. Unbeantwortete bleiben offen.</div></div>
+      <div class="unterzeile">Je Rate antippen: „Ausgeführt“ (echte Werte aus der Abrechnung eintragen), „Kommt noch“ (bleibt offen) oder „Ausgesetzt“ (diesen Monat pausiert).</div></div>
     <div id="check-liste"></div>
     <div id="check-tg-block" hidden>
       <div class="abschnitt">Tagesgeld</div>
@@ -1586,7 +1586,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-05.0923'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-05.0926'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6215,7 +6215,7 @@ function checkKarte(b) {
   card.dataset.id = b.id;
   card.innerHTML = `
     <div class="posname"><span></span><small>${gebuehr ? 'Gebühr · ' : ''}${deDatum(b.geplant)}</small></div>
-    <div class="c-wahl"><button class="chip" data-c-wahl="ja">${gebuehr ? 'Abgezogen' : 'Ausgeführt'}</button><button class="chip" data-c-wahl="nein">${gebuehr ? 'Nicht abgezogen' : 'Nicht ausgeführt'}</button></div>
+    <div class="c-wahl"><button class="chip" data-c-wahl="ja">${gebuehr ? 'Abgezogen' : 'Ausgeführt'}</button><button class="chip" data-c-wahl="spaeter">Kommt noch</button><button class="chip" data-c-wahl="nein">${gebuehr ? 'Entfällt' : 'Ausgesetzt'}</button></div>
     <div class="raster">
       <div><label class="feldname">Datum</label><input type="date" class="c-datum" value="${b.geplant}"></div>
       <div><label class="feldname">${gebuehr ? 'Gebühr' : 'Betrag'} (€)</label><input type="text" inputmode="decimal" class="c-betrag" value="${betrag ? zahl(betrag, 2) : ''}"></div>
@@ -6441,7 +6441,7 @@ function checkBestaetigen() {
   const eingaben = [];
   for (const card of karten) {
     const b = daten.buchungen.find((x) => x.id === card.dataset.id);
-    if (!card.dataset.wahl) continue; // nicht beantwortet: bleibt offen
+    if (!card.dataset.wahl || card.dataset.wahl === 'spaeter') continue; // „Kommt noch“ oder nicht beantwortet: bleibt offen
     const ausgefuehrt = card.dataset.wahl === 'ja';
     const betrag = parseZahl(card.querySelector('.c-betrag').value);
     const kurs = parseZahl(card.querySelector('.c-kurs').value);
