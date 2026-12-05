@@ -1586,7 +1586,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-05.0926'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-05.0928'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6221,7 +6221,7 @@ function checkKarte(b) {
       <div><label class="feldname">${gebuehr ? 'Gebühr' : 'Betrag'} (€)</label><input type="text" inputmode="decimal" class="c-betrag" value="${betrag ? zahl(betrag, 2) : ''}"></div>
       ${fw ? `<div><label class="feldname">Kurs (${p.waehrung}) laut Abrechnung</label><input type="text" inputmode="decimal" class="c-kurs-fw"></div>
       <div><label class="feldname">Devisenkurs EUR/${p.waehrung}</label><input type="text" inputmode="decimal" class="c-devisen"></div>` : ''}
-      <div><label class="feldname">Kurs (€)${fw ? ` · ${p.waehrung}-Kurs ÷ Devisenkurs` : fremd ? ' · aus Betrag ÷ Stück' : tagKurs != null ? ' · Schluss am Tag' : ' · aktuell'}</label><input type="text" inputmode="decimal" class="c-kurs" value="${kurs ? zahl(kurs, 4) : ''}"${fremd ? ' readonly tabindex="-1"' : ''}></div>
+      <div><label class="feldname">Kurs (€)${fw ? ' · errechnet' : fremd ? ' · aus Betrag ÷ Stück' : tagKurs != null ? ' · Schluss am Tag' : ' · aktuell'}</label><input type="text" inputmode="decimal" class="c-kurs" value="${kurs ? zahl(kurs, 4) : ''}"${fremd ? ' readonly tabindex="-1"' : ''}></div>
       <div><label class="feldname">${gebuehr ? 'Verkaufte Stück' : 'Stück'}</label><input type="text" inputmode="decimal" class="c-stueck" value="${kurs && betrag ? zahl(betrag / kurs, stueckStellen(p)) : ''}"${fremd ? ' placeholder="laut Abrechnung"' : ''}></div>
     </div>${fw ? '<p class="unter c-pruef" style="margin: 8px 0 0"></p>' : ''}`;
   card.querySelector('.posname span').textContent = p.name;
