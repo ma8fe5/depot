@@ -1586,7 +1586,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-05.0905'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-05.0923'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6603,6 +6603,18 @@ function positionAnzeigen(id) {
     li.querySelector('small').textContent = info.join(' · ');
     ul.appendChild(li);
   }
+  // als „nicht ausgeführt“ markierte Raten der letzten drei Monate: antippen öffnet sie wieder für den Monats-Check
+  const grenze = isoDatum(new Date(heute().getFullYear(), heute().getMonth() - 2, 1));
+  for (const b of daten.buchungen.filter((x) => x.posId === id && x.status === 'nicht_ausgefuehrt' && (x.geplant || '') >= grenze)
+    .sort((a, b) => b.geplant.localeCompare(a.geplant))) {
+    const li = document.createElement('li');
+    li.className = 'tippbar';
+    li.dataset.wieder = b.id;
+    li.innerHTML = '<span class="name"><span class="n"></span><small>Als „nicht ausgeführt“ markiert · antippen zum Wieder­öffnen</small></span><span class="wert unter"></span>';
+    li.querySelector('.n').textContent = `${b.art === 'gebuehr' ? 'Gebühr' : 'Sparrate'} ${deDatum(b.geplant)}`;
+    li.querySelector('.wert').textContent = geld(b.art === 'gebuehr' ? b.gebuehrEur || 0 : b.betrag || 0);
+    ul.prepend(li);
+  }
 
   // Summe der Käufe (inkl. Gebühren als Anteilsverkauf) gegen die gespeicherten Angaben
   const s = summeKaeufe(id);
@@ -7458,6 +7470,17 @@ document.addEventListener('click', (e) => {
   if (rendite) { renditeSzenario = rendite; renteAnzeigen(); return; }
   const posWahl = e.target.closest('li[data-position]')?.dataset.position;
   if (posWahl) { positionAnzeigen(posWahl); return; }
+  const wieder = e.target.closest('li[data-wieder]')?.dataset.wieder;
+  if (wieder) {
+    const b = daten.buchungen.find((x) => x.id === wieder);
+    if (b && confirm(`Rate vom ${deDatum(b.geplant)} wieder öffnen? Sie erscheint dann im Monats-Check, und du kannst sie bestätigen.`)) {
+      b.status = 'offen';
+      speichern();
+      positionAnzeigen(b.posId);
+      toast('Wieder offen – bestätige sie im Monats-Check.');
+    }
+    return;
+  }
   const kaufWahl = e.target.closest('li[data-kauf]')?.dataset.kauf;
   if (kaufWahl) { kaufBearbeiten(kaufWahl); return; }
   const dz = e.target.closest('[data-detail-zeit]')?.dataset.detailZeit;
