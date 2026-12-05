@@ -1586,7 +1586,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-04.2154'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-05.0905'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6207,6 +6207,7 @@ function checkKarte(b) {
   const betrag = gebuehr ? b.gebuehrEur : b.betrag;
   const k = kurse && kurse.preise[p.id];
   const fremd = kursAusStueck(p);
+  const fw = fremd && !gebuehr; // Kauf in Fremdwährung: Kurs und Devisenkurs laut Abrechnung abfragen
   const tagKurs = k && !fremd ? kursAm(langeReihe(p, k), b.geplant, 'ab') : null;
   const kurs = fremd ? null : tagKurs != null ? tagKurs : k ? k.eur : null;
   const card = document.createElement('div');
@@ -6218,9 +6219,11 @@ function checkKarte(b) {
     <div class="raster">
       <div><label class="feldname">Datum</label><input type="date" class="c-datum" value="${b.geplant}"></div>
       <div><label class="feldname">${gebuehr ? 'Gebühr' : 'Betrag'} (€)</label><input type="text" inputmode="decimal" class="c-betrag" value="${betrag ? zahl(betrag, 2) : ''}"></div>
-      <div><label class="feldname">Kurs (€)${fremd ? ' · aus Betrag ÷ Stück' : tagKurs != null ? ' · Schluss am Tag' : ' · aktuell'}</label><input type="text" inputmode="decimal" class="c-kurs" value="${kurs ? zahl(kurs, 4) : ''}"${fremd ? ' readonly tabindex="-1"' : ''}></div>
+      ${fw ? `<div><label class="feldname">Kurs (${p.waehrung}) laut Abrechnung</label><input type="text" inputmode="decimal" class="c-kurs-fw"></div>
+      <div><label class="feldname">Devisenkurs EUR/${p.waehrung}</label><input type="text" inputmode="decimal" class="c-devisen"></div>` : ''}
+      <div><label class="feldname">Kurs (€)${fw ? ` · ${p.waehrung}-Kurs ÷ Devisenkurs` : fremd ? ' · aus Betrag ÷ Stück' : tagKurs != null ? ' · Schluss am Tag' : ' · aktuell'}</label><input type="text" inputmode="decimal" class="c-kurs" value="${kurs ? zahl(kurs, 4) : ''}"${fremd ? ' readonly tabindex="-1"' : ''}></div>
       <div><label class="feldname">${gebuehr ? 'Verkaufte Stück' : 'Stück'}</label><input type="text" inputmode="decimal" class="c-stueck" value="${kurs && betrag ? zahl(betrag / kurs, stueckStellen(p)) : ''}"${fremd ? ' placeholder="laut Abrechnung"' : ''}></div>
-    </div>`;
+    </div>${fw ? '<p class="unter c-pruef" style="margin: 8px 0 0"></p>' : ''}`;
   card.querySelector('.posname span').textContent = p.name;
   // Beide selbst eingetippt: keins wird umgerechnet (Abrechnungen runden, z. B. Relai: Betrag ÷ Kurs ≠ Stück)
   const neuRechnen = (e) => {
@@ -6230,10 +6233,25 @@ function checkKarte(b) {
     const k = parseZahl(card.querySelector('.c-kurs').value);
     const st = parseZahl(card.querySelector('.c-stueck').value);
     if (!(betrag > 0)) return;
+    if (fw) {
+      // Euro-Kurs aus der Abrechnung; Probe: Stück × Kurs gegen Betrag (Rest = Ausgabeaufschlag/Gebühren)
+      const kfw = parseZahl(card.querySelector('.c-kurs-fw').value), dev = parseZahl(card.querySelector('.c-devisen').value);
+      const eur = kfw > 0 && dev > 0 ? kfw / dev : st > 0 ? betrag / st : null;
+      card.querySelector('.c-kurs').value = eur ? zahl(eur, 4) : '';
+      const pruef = card.querySelector('.c-pruef');
+      if (kfw > 0 && dev > 0 && st > 0) {
+        const rest = betrag - st * eur;
+        pruef.textContent = rest >= -0.01
+          ? `Probe: ${zahl(st, stueckStellen(p))} Stück × ${zahl(eur, 4)} € = ${geld(st * eur)}. Rest ${geld(Math.max(0, rest))} = Ausgabeaufschlag bzw. Gebühren.`
+          : `Achtung: Stück × Kurs ergibt ${geld(st * eur)} – mehr als der Betrag. Bitte die Zahlen prüfen.`;
+      } else pruef.textContent = 'Alle drei Werte stehen auf der Abrechnung: Kurs, Devisenkurs und Stück.';
+      return;
+    }
     if (fremd || (card.dataset.stueckSelbst && !card.dataset.kursSelbst)) { if (st > 0) card.querySelector('.c-kurs').value = zahl(betrag / st, 4); }
     else if (!card.dataset.stueckSelbst && k > 0) card.querySelector('.c-stueck').value = zahl(betrag / k, stueckStellen(p));
   };
-  for (const feld of ['.c-betrag', '.c-kurs', '.c-stueck']) card.querySelector(feld).addEventListener('input', neuRechnen);
+  for (const feld of ['.c-betrag', '.c-kurs', '.c-stueck', '.c-kurs-fw', '.c-devisen']) { const el = card.querySelector(feld); if (el) el.addEventListener('input', neuRechnen); }
+  if (fw) neuRechnen({ target: card });
   // nichts vorbelegt: erst die eigene Wahl macht die Rate bestätigbar; unbeantwortet bleibt sie offen
   card.classList.add('aus');
   card.dataset.wahl = '';
@@ -6429,12 +6447,18 @@ function checkBestaetigen() {
     const kurs = parseZahl(card.querySelector('.c-kurs').value);
     const stueck = parseZahl(card.querySelector('.c-stueck').value);
     const datum = card.querySelector('.c-datum').value;
+    const fwFeld = card.querySelector('.c-kurs-fw');
+    const kursFw = fwFeld ? parseZahl(fwFeld.value) : null, devisen = fwFeld ? parseZahl(card.querySelector('.c-devisen').value) : null;
+    if (ausgefuehrt && fwFeld && !(kursFw > 0 && devisen > 0)) {
+      alert(`Bitte Kurs und Devisenkurs laut Abrechnung für „${daten.positionen.find((p) => p.id === b.posId).name}“ eintragen.`);
+      return;
+    }
     if (ausgefuehrt && !(betrag > 0 && stueck > 0 && datum)) {
       const name = daten.positionen.find((p) => p.id === b.posId).name;
       alert(`Bitte ${b.art === 'gebuehr' ? 'Gebühr' : 'Betrag'}, Stück und Datum für „${name}“ prüfen.`);
       return;
     }
-    eingaben.push({ b, ausgefuehrt, betrag, kurs, stueck, datum });
+    eingaben.push({ b, ausgefuehrt, betrag, kurs, stueck, datum, ...(fwFeld && ausgefuehrt ? { kursFw, devisen } : {}) });
   }
   const tgEingaben = [];
   for (const card of document.querySelectorAll('#check-tg .karte[data-tg]')) {
@@ -6467,7 +6491,7 @@ function checkBestaetigen() {
       } else {
         p.stueck += e.stueck;
         p.investiert += e.betrag;
-        Object.assign(e.b, { status: 'bestaetigt', datum: e.datum, betrag: e.betrag, kurs: e.kurs, stueck: e.stueck });
+        Object.assign(e.b, { status: 'bestaetigt', datum: e.datum, betrag: e.betrag, kurs: e.kurs, stueck: e.stueck, ...(e.kursFw ? { kursFw: e.kursFw, devisen: e.devisen } : {}) });
       }
     } else {
       e.b.status = 'nicht_ausgefuehrt';
