@@ -1586,7 +1586,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-08.1121'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-08.1123'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -7036,7 +7036,17 @@ async function nachtragHolen() {
   // neue Stückzahl (z. B. nach Aktienzusammenlegung); „Investiert“ bleibt
   for (const x of stueckNeu) {
     const p = daten.positionen.find((q) => q.id === x.id);
-    if (p && Number.isFinite(x.stueck) && x.stueck > 0) p.stueck = x.stueck;
+    if (!p || !(Number.isFinite(x.stueck) && x.stueck > 0)) continue;
+    p.stueck = x.stueck;
+    // Zusammenlegung (z. B. 5 alte = 1 neue Aktie): frühere Käufe umrechnen – weniger Stück, Kurs entsprechend höher, Betrag gleich
+    if (Number.isFinite(x.zusammenlegung) && x.zusammenlegung > 1) {
+      for (const k of daten.buchungen.filter((q) => q.posId === p.id && (q.status === 'historie' || q.status === 'bestaetigt') && !q.zusammengelegt)) {
+        k.stueck /= x.zusammenlegung;
+        if (k.kurs) k.kurs *= x.zusammenlegung;
+        if (k.gratis) k.gratis /= x.zusammenlegung;
+        k.zusammengelegt = x.zusammenlegung;
+      }
+    }
   }
   speichern();
   tgTermineAbgleichen(); // neue Erinnerungen gleich an den Vermittler
