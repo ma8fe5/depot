@@ -1586,7 +1586,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-05.0928'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-08.1121'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -7026,9 +7026,18 @@ async function nachtragHolen() {
   const r = await vermittler('/nachtrag', { cache: 'no-store' });
   if (!r.ok) return;
   const j = await r.json();
-  if (!j || !j.hebel || typeof j.hebel !== 'object') return;
-  daten.rente = daten.rente || {};
-  daten.rente.hebel = { ...(daten.rente.hebel || {}), ...j.hebel };
+  const hebel = j && j.hebel && typeof j.hebel === 'object' ? j.hebel : null;
+  const stueckNeu = j && Array.isArray(j.positionen) ? j.positionen : [];
+  if (!hebel && !stueckNeu.length) return;
+  if (hebel) {
+    daten.rente = daten.rente || {};
+    daten.rente.hebel = { ...(daten.rente.hebel || {}), ...hebel };
+  }
+  // neue Stückzahl (z. B. nach Aktienzusammenlegung); „Investiert“ bleibt
+  for (const x of stueckNeu) {
+    const p = daten.positionen.find((q) => q.id === x.id);
+    if (p && Number.isFinite(x.stueck) && x.stueck > 0) p.stueck = x.stueck;
+  }
   speichern();
   tgTermineAbgleichen(); // neue Erinnerungen gleich an den Vermittler
   await vermittler('/nachtrag/erledigt', { method: 'POST' });
