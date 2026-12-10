@@ -500,11 +500,15 @@
   .rt-luecke .betrag { font-size: 30px; margin: 0; }
   .rt-2052 { font-size: 13px; color: var(--text-2); margin: -4px 0 8px; font-variant-numeric: tabular-nums; }
   .liste.befunde .name, .liste.befunde .name small { white-space: normal; }
+  /* zwei Zeilen nebeneinander (Positionsseite: Käufe & Angaben | Verkaufen), damit die Seite ohne Scrollen passt */
+  .liste.paar { display: grid; grid-template-columns: 1fr 1fr; }
+  .liste.paar li { padding: 13px 14px; gap: 8px; }
+  .liste.paar li + li::before { top: 10px; bottom: 10px; left: 0; right: auto; border-top: 0; border-left: 1px solid var(--linie); }
   .liste.befunde .name small { line-height: 1.4; margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .liste.befunde li.mehr-befunde .n { color: var(--akzent); }
   .liste.befunde li.befund-zu .n { color: var(--text-2); }
   .kachel.kg-daten { background: linear-gradient(145deg, #6aa8ff, #2f6fe0); }
-  .liste.nachrichten .name, .liste.nachrichten .name small, #st-liste .name small, #zz-liste .name small { white-space: normal; }
+  .liste.nachrichten .name, .liste.nachrichten .name small, #st-liste .name small, #st-fsa .name, #st-fsa .name small, #zz-liste .name small { white-space: normal; }
   #hb-angaben li { flex-wrap: wrap; }
   #hb-angaben .name { flex: 1 1 100%; }
   #hb-angaben .wert { text-align: left; white-space: normal; }
@@ -1222,10 +1226,28 @@
       <div id="detail-chart" class="chart"></div>
       <div class="legende"><span>Kurs in €</span><span class="lk">Deine Käufe</span></div>
     </div>
-    <div class="karte liste-karte"><ul class="liste"><li class="tippbar" data-aktion="detail-pflegen">
+    <div class="karte liste-karte"><ul class="liste paar"><li class="tippbar" data-aktion="detail-pflegen">
       <span class="name"><span class="n">Käufe & Angaben</span><small id="detail-kaeufe-info"></small></span>
+    </li><li class="tippbar" data-aktion="detail-verkauf">
+      <span class="name"><span class="n">Verkaufen</span><small id="detail-verkauf-info"></small></span>
     </li></ul></div>
     <p id="detail-hinweis" class="fuss"></p>
+  </section>
+
+  <!-- Detail, eine Ebene tiefer: was beim Verkauf der ganzen Position abgeht (Gebühren, Steuer) -->
+  <section id="ansicht-verkauf" class="ansicht" hidden>
+    <div class="navi"><button class="zurueck" data-aktion="verkauf-zurueck"><svg><use href="#i-zurueck"/></svg> <span id="vk-zurueck-text">Zurück</span></button></div>
+    <div class="titel"><h1 id="vk-titel" class="lang"></h1><div class="unterzeile" id="vk-unter"></div></div>
+    <div class="karte held">
+      <div class="etikett">Bliebe dir nach Gebühren und Steuer</div>
+      <div id="vk-netto" class="betrag"></div>
+      <div class="unter" id="vk-netto-unter" style="margin-top: 6px"></div>
+    </div>
+    <div class="abschnitt">So wird gerechnet</div>
+    <div class="karte liste-karte"><dl class="zeilen" id="vk-zahlen"></dl></div>
+    <div class="abschnitt">Beachte</div>
+    <div class="karte"><ul class="bf-punkte leise" id="vk-beachte"></ul></div>
+    <p class="fuss">Schätzung mit dem heutigen Kurs und den Gebühren unter Menü → Meine Daten → Gebühren je Depot. Es wird nichts verkauft. Keine Steuerberatung.</p>
   </section>
 
   <!-- Gewinn je Position und Zeitraum -->
@@ -1311,6 +1333,9 @@
     </div>
     <div class="abschnitt">Erträge</div>
     <div class="karte liste-karte"><ul class="liste" id="st-liste"></ul></div>
+    <div class="abschnitt">Freistellungsaufträge</div>
+    <p class="unter" style="margin: -2px 18px 12px">Sagt der Bank, bis zu welchem Betrag sie keine Steuer abzieht. Fehlt er oder ist er zu klein, zieht sie 26,4 % ab – zurück gibt es das erst mit der Steuererklärung. Tippe auf eine Bank, um deinen Auftrag einzutragen.</p>
+    <div class="karte liste-karte"><ul class="liste" id="st-fsa"></ul></div>
     <p class="fuss" id="st-fuss"></p>
   </section>
 
@@ -1578,7 +1603,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-09.1038'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-10.0842'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -5083,7 +5108,11 @@ function detailAnzeigen(posId) {
     raster.append(el);
   }
   document.getElementById('detail-kaeufe-info').textContent =
-    p.sparplan ? `Sparplan ${eur.format(p.sparplan.betrag)} am ${p.sparplan.tag}. des Monats` : 'Käufe erfassen, Angaben pflegen';
+    p.sparplan ? `Sparplan ${eur.format(p.sparplan.betrag)} am ${p.sparplan.tag}.` : 'erfassen, pflegen';
+  const vk = verkaufRechnung(p);
+  // kurz, damit es in die halbe Zeile passt: Gebühren + Steuer zusammen (Details eine Ebene tiefer)
+  document.getElementById('detail-verkauf-info').textContent = !vk ? '' : !(vk.x.wert > 0) ? 'noch gesperrt'
+    : vk.gebuehren == null || vk.steuer == null ? 'Kosten ansehen' : `kostet ≈ ${geld(vk.gebuehren + vk.steuer)}`;
 
   const chartEl = document.getElementById('detail-chart');
   const hinweis = document.getElementById('detail-hinweis');
@@ -5587,6 +5616,150 @@ function vertragDetail(h) {
   };
 }
 
+// ---------- Verkaufen: Gebühren je Depot, frei verkaufbarer Teil, Freibetrag-Plan ----------
+// Gebühren aus rente.hebel.depotKosten (eigene Abrechnungen): Order-, Verkaufs- und Kaufkosten (z. B. Ausgabeaufschlag)
+function orderKosten(d, betrag) {
+  return (d.grund || d.prozent ? Math.min(d.max || Infinity, Math.max(d.min || 0, (d.grund || 0) + (betrag * (d.prozent || 0)) / 100)) : 0) + (d.handelsplatz || 0);
+}
+function kaufKosten(d, p, betrag) {
+  return orderKosten(d, betrag) + (betrag * ((((d.positionen || {})[p.id] || {}).kauf || 0) + (d.spanne || 0))) / 100;
+}
+function verkaufKosten(d, p, betrag) {
+  return orderKosten(d, betrag) + (betrag * ((((d.positionen || {})[p.id] || {}).verkauf || 0) + (d.spanne || 0))) / 100;
+}
+
+// Depots mit Haltefrist (Mitarbeiterprogramm): nur Käufe, deren Frist abgelaufen ist; Einstand inkl. Gratisaktien
+// (die wurden bei Zuteilung als Lohn versteuert, ihr Wert ist also Teil der Anschaffungskosten).
+// x = { p, wert, inv } → { ...x, wert, inv, stueck, gesperrt: [{ ab, stueck }] } – wert 0, wenn noch nichts frei ist
+function verkaufbar(x) {
+  const d = (hebelAngaben().depotKosten || {})[x.p.depot];
+  const bestand = aktuellerBestand(x.p).stueck;
+  if (!d || !d.haltejahre) return { ...x, stueck: bestand, gesperrt: [] };
+  const grenze = new Date(heute()); grenze.setFullYear(grenze.getFullYear() - d.haltejahre);
+  const kaeufe = daten.buchungen.filter((b) => b.posId === x.p.id && b.art !== 'gebuehr' && (b.status === 'historie' || b.status === 'bestaetigt') && b.stueck > 0);
+  const frei = kaeufe.filter((b) => b.datum <= isoDatum(grenze));
+  const gesperrt = kaeufe.filter((b) => b.datum > isoDatum(grenze)).map((b) => {
+    const ab = new Date(b.datum); ab.setFullYear(ab.getFullYear() + d.haltejahre);
+    return { ab, stueck: b.stueck };
+  }).sort((a, b) => a.ab - b.ab);
+  const stueck = frei.reduce((s, b) => s + b.stueck, 0);
+  if (!(stueck > 0 && bestand > 0)) return { ...x, wert: 0, inv: 0, stueck: 0, gesperrt };
+  return { ...x, wert: (x.wert * stueck) / bestand, inv: frei.reduce((s, b) => s + b.betrag + gratisWert(b), 0), stueck, gesperrt };
+}
+
+// Freibetrag-Plan: Gewinne bis zum freien Rest steuerfrei realisieren und wieder anlegen – je Depot mit echten Kosten.
+// Wiederanlage gleich oder – wenn günstiger – als breiter ETF im Depot mit etfDepot. Krypto folgt eigenen Regeln.
+function freibetragPlan(rest, pos) {
+  const dk = hebelAngaben().depotKosten || {};
+  const etfDepot = Object.keys(dk).find((d) => dk[d].etfDepot);
+  const frei = pos.filter((x) => anlageart(x.p) !== 'Krypto').map(verkaufbar);
+  const gesperrt = frei.flatMap((x) => x.gesperrt.map((g) => ({ p: x.p, ...g })));
+  const mitGewinn = frei.filter((x) => x.wert > x.inv);
+  const ohneKosten = mitGewinn.filter((x) => !dk[x.p.depot]);
+  const kandidaten = mitGewinn.filter((x) => dk[x.p.depot])
+    .map((x) => ({ ...x, anteil: ((x.wert - x.inv) / x.wert) * (['ETF', 'Fonds'].includes(anlageart(x.p)) ? 0.7 : 1) })) // steuerpflichtiger Gewinn je verkauftem Euro
+    .sort((x, y) => y.anteil - x.anteil);
+  const plan = [], lohntNicht = [];
+  let offen = rest;
+  for (const x of kandidaten) {
+    if (offen < 1) break;
+    const d = dk[x.p.depot];
+    const verkauf = Math.min(x.wert, offen / x.anteil);
+    const gewinn = verkauf * x.anteil;
+    const gleich = d.wiederkaufAnderswo ? Infinity : verkaufKosten(d, x.p, verkauf) + kaufKosten(d, x.p, verkauf); // z. B. Mitarbeiterprogramm: dort kein freier Kauf
+    const alsEtf = etfDepot && etfDepot !== x.p.depot ? verkaufKosten(d, x.p, verkauf) + kaufKosten(dk[etfDepot], {}, verkauf) : Infinity;
+    const kosten = Math.min(gleich, alsEtf);
+    if (gewinn * ABGELTUNG <= kosten) { lohntNicht.push({ p: x.p, kosten, gewinn }); continue; } // Gebühren größer als die gesparte Steuer
+    plan.push({ p: x.p, verkauf, gewinn, kosten, etf: alsEtf < gleich });
+    offen -= gewinn;
+  }
+  const gewinn = plan.reduce((s, x) => s + x.gewinn, 0), kosten = plan.reduce((s, x) => s + x.kosten, 0);
+  return { dk, etfDepot, gesperrt, plan, lohntNicht, ohneKosten, gewinn, kosten, netto: gewinn * ABGELTUNG - kosten };
+}
+
+// Was ein Verkauf der ganzen (frei verkaufbaren) Position heute kostet: Gebühren und Abgeltungsteuer nach dem freien Rest
+// des Sparerpauschbetrags. Verkaufskosten mindern den Gewinn. Krypto: eigene Regeln (Haltedauer 1 Jahr, Freigrenze).
+function verkaufRechnung(p) {
+  const k = kurse && kurse.preise[p.id];
+  if (!k) return null;
+  const { stueck, inv } = aktuellerBestand(p);
+  const gesamt = stueck * k.eur;
+  const x = verkaufbar({ p, wert: gesamt, inv });
+  const d = (hebelAngaben().depotKosten || {})[p.depot];
+  const art = anlageart(p);
+  const gebuehren = d && x.wert > 0 ? verkaufKosten(d, p, x.wert) : null;
+  const gewinn = x.wert - x.inv - (gebuehren || 0);
+  const teil = ['ETF', 'Fonds'].includes(art) ? 0.7 : 1;
+  const st = steuerUebersicht(heute().getFullYear());
+  const frei = Math.max(0, st.freibetrag - st.pflichtig);
+  let pflichtig = 0, imFreibetrag = 0, steuer = 0;
+  if (art === 'Krypto') steuer = gewinn > 0 ? null : 0; // persönlicher Steuersatz – rechnet die App nicht
+  else if (gewinn > 0) {
+    pflichtig = gewinn * teil;
+    imFreibetrag = Math.min(frei, pflichtig);
+    steuer = (pflichtig - imFreibetrag) * ABGELTUNG;
+  }
+  return { p, d, art, gesamt, x, gebuehren, gewinn, teil, pflichtig, imFreibetrag, frei, steuer, netto: x.wert - (gebuehren || 0) - (steuer || 0) };
+}
+
+function verkaufAnzeigen(posId) {
+  const p = daten.positionen.find((y) => y.id === posId);
+  const v = p && verkaufRechnung(p);
+  if (!v) return;
+  const { x, d, art } = v;
+  const fonds = ['ETF', 'Fonds'].includes(art);
+  const jahr = heute().getFullYear();
+  const teilweise = x.wert < v.gesamt - 0.005;
+  document.getElementById('vk-titel').textContent = `${p.name} verkaufen`;
+  document.getElementById('vk-zurueck-text').textContent = p.name.length > 22 ? 'Zurück' : p.name;
+  document.getElementById('vk-unter').textContent = `${p.depot} · ${teilweise ? 'nur der frei verkaufbare Teil' : 'alles zum heutigen Kurs'}`;
+  document.getElementById('vk-netto').innerHTML = betragHTML(x.wert > 0 ? v.netto : 0);
+  document.getElementById('vk-netto-unter').textContent = !(x.wert > 0) ? 'Noch nichts frei verkaufbar – alle Käufe sind noch in der Haltefrist.'
+    : `Von ${geld(x.wert)} gehen ${v.gebuehren != null ? `≈ ${geld(v.gebuehren)}` : 'noch unbekannte'} Gebühren und ${v.steuer != null ? `≈ ${geld(v.steuer)}` : 'vielleicht'} Steuer ab.`;
+  const zahlen = [['Wert heute', geld(v.gesamt)]];
+  if (teilweise) zahlen.push([`Davon frei verkaufbar (${zahl(x.stueck, 0)} Stück)`, geld(x.wert)]);
+  if (x.wert > 0) {
+    zahlen.push(['Gebühren beim Verkauf', v.gebuehren != null ? `−\u00a0${geld(v.gebuehren)}` : 'noch nicht hinterlegt']);
+    zahlen.push([d && d.haltejahre ? 'Kaufwert (mit Gratisaktien)' : 'Kaufwert', geld(x.inv)]);
+    zahlen.push([v.gewinn >= 0 ? 'Gewinn nach Gebühren' : 'Verlust nach Gebühren', mitVorzeichen(v.gewinn)]);
+    if (art !== 'Krypto' && v.gewinn > 0) {
+      if (fonds) zahlen.push(['Davon steuerpflichtig (70 %)', geld(v.pflichtig)]);
+      zahlen.push([`Steuerfrei im Sparerpauschbetrag (${jahr} noch ${geldRund(v.frei)} frei)`, `−\u00a0${geld(v.imFreibetrag)}`]);
+      zahlen.push(['Steuer (26,4 %)', `−\u00a0${geld(v.steuer)}`]);
+    } else if (art !== 'Krypto') zahlen.push(['Steuer', geld(0)]);
+    zahlen.push(['Bliebe dir', geld(v.netto)]);
+  }
+  const dl = document.getElementById('vk-zahlen');
+  dl.innerHTML = '';
+  for (const [a, b] of zahlen) {
+    const reihe = document.createElement('div');
+    reihe.innerHTML = '<dt></dt><dd></dd>';
+    reihe.querySelector('dt').textContent = a;
+    reihe.querySelector('dd').textContent = String(b).replace(/ (%|€)/g, ' $1');
+    dl.appendChild(reihe);
+  }
+  const beachte = [];
+  if (art === 'Krypto') beachte.push('Bitcoin ist nach einem Jahr Haltedauer steuerfrei (je Kauf gezählt). Davor zählt der Gewinn zu deinem Einkommen – außer alle solchen Gewinne im Jahr bleiben unter 1.000 € (Freigrenze). Der Sparerpauschbetrag gilt hier nicht.');
+  if (v.gewinn < 0 && art === 'Aktie') beachte.push(`Der Verlust (≈ ${geldRund(-v.gewinn)}) kommt in den Aktien-Verlusttopf der Bank. Er zählt nur gegen Gewinne aus Einzelaktien – nicht gegen ETFs, Fonds oder Zinsen. Er verfällt nicht.`);
+  if (v.gewinn < 0 && fonds) beachte.push(`Der Verlust (≈ ${geldRund(-v.gewinn)}) kommt in den allgemeinen Verlusttopf der Bank und zählt gegen andere Erträge dort.`);
+  if (x.gesperrt.length) {
+    const g = x.gesperrt[0];
+    beachte.push(`${zahl(x.gesperrt.reduce((s, y) => s + y.stueck, 0), 0)} Aktien sind noch gesperrt (Haltefrist). Nächste Freigabe: ${deDatum(isoDatum(g.ab))} (${zahl(g.stueck, 0)} Stück).`);
+  }
+  if (d && d.hinweis) beachte.push(d.hinweis);
+  if (art !== 'Krypto' && v.imFreibetrag > 0) {
+    const s = freistellungStellen(jahr, false).find((y) => y.id === `depot:${p.depot}`);
+    const luecke = s && s.abzug ? Math.min(v.imFreibetrag, Math.max(0, s.bedarf + v.imFreibetrag - s.beantragt)) : 0;
+    if (luecke >= 1) beachte.push(`Freistellungsauftrag bei ${p.depot}: ${s.beantragt ? geld(s.beantragt) : 'keiner eingetragen'}. Reicht er nicht, zieht die Bank erst ≈ ${geld(luecke * ABGELTUNG)} Steuer ab – zurück gibt es das mit der Steuererklärung. Eintragen unter Menü → Steuer & Kapitalerträge.`);
+    beachte.push('Der freie Sparerpauschbetrag gilt für alle Verkäufe des Jahres zusammen – auch für den Freibetrag-Plan im Consultant.');
+  }
+  if (art !== 'Krypto' && x.wert > 0) beachte.push('Gerechnet ist der Verkauf von allem. Verkaufst du nur einen Teil, gehen die ältesten Anteile zuerst – die haben meist mehr Gewinn je Euro.');
+  if (fonds && v.gewinn > 0) beachte.push('Schon versteuerte Vorabpauschalen senken den Gewinn beim Verkauf noch etwas – hier nicht abgezogen.');
+  if (!d) beachte.push(`Für ${p.depot} sind noch keine Gebühren hinterlegt – sie fehlen in der Rechnung.`);
+  document.getElementById('vk-beachte').innerHTML = beachte.map((t) => `<li>${t}</li>`).join(''); // feste Texte mit Zahlen
+  zeige('ansicht-verkauf');
+}
+
 function befunde() {
   const liste = [];
   if (!kurse) return liste;
@@ -5696,58 +5869,17 @@ function befunde() {
   const st = steuerUebersicht(heute().getFullYear());
   const rest = st.freibetrag - st.pflichtig;
   if (rest > 100) {
-    const dk = hebelAngaben().depotKosten || {};
-    const etfDepot = Object.keys(dk).find((d) => dk[d].etfDepot);
-    const orderKosten = (d, betrag) => (d.grund || d.prozent ? Math.min(d.max || Infinity, Math.max(d.min || 0, (d.grund || 0) + (betrag * (d.prozent || 0)) / 100)) : 0) + (d.handelsplatz || 0);
-    const kaufKosten = (d, p, betrag) => orderKosten(d, betrag) + (betrag * ((((d.positionen || {})[p.id] || {}).kauf || 0) + (d.spanne || 0))) / 100;
-    const verkaufKosten = (d, p, betrag) => orderKosten(d, betrag) + (betrag * ((((d.positionen || {})[p.id] || {}).verkauf || 0) + (d.spanne || 0))) / 100;
-    // Depots mit Haltefrist (Mitarbeiterprogramm): nur Käufe, deren Frist abgelaufen ist; Einstand inkl. Gratisaktien
-    // (die wurden bei Zuteilung als Lohn versteuert, ihr Wert ist also Teil der Anschaffungskosten)
-    const gesperrt = [];
-    const verfuegbar = (x) => {
-      const d = dk[x.p.depot];
-      if (!d || !d.haltejahre) return x;
-      const grenze = new Date(heute()); grenze.setFullYear(grenze.getFullYear() - d.haltejahre);
-      const kaeufe = daten.buchungen.filter((b) => b.posId === x.p.id && b.art !== 'gebuehr' && (b.status === 'historie' || b.status === 'bestaetigt') && b.stueck > 0);
-      const frei = kaeufe.filter((b) => b.datum <= isoDatum(grenze));
-      for (const b of kaeufe.filter((y) => y.datum > isoDatum(grenze))) {
-        const ab = new Date(b.datum); ab.setFullYear(ab.getFullYear() + d.haltejahre);
-        gesperrt.push({ p: x.p, ab, stueck: b.stueck });
-      }
-      const stueck = frei.reduce((s2, b) => s2 + b.stueck, 0);
-      const bestand = aktuellerBestand(x.p).stueck;
-      return stueck > 0 && bestand > 0 ? { ...x, wert: (x.wert * stueck) / bestand, inv: frei.reduce((s2, b) => s2 + b.betrag + gratisWert(b), 0) } : null;
-    };
-    const mitGewinn = pos.filter((x) => anlageart(x.p) !== 'Krypto').map(verfuegbar).filter((x) => x && x.wert > x.inv);
-    const ohneKosten = mitGewinn.filter((x) => !dk[x.p.depot]);
-    const kandidaten = mitGewinn.filter((x) => dk[x.p.depot])
-      .map((x) => ({ ...x, anteil: ((x.wert - x.inv) / x.wert) * (['ETF', 'Fonds'].includes(anlageart(x.p)) ? 0.7 : 1) })) // steuerpflichtiger Gewinn je verkauftem Euro
-      .sort((x, y) => y.anteil - x.anteil);
-    const plan = [], lohntNicht = [];
-    let offen = rest;
-    for (const x of kandidaten) {
-      if (offen < 1) break;
-      const d = dk[x.p.depot];
-      const verkauf = Math.min(x.wert, offen / x.anteil);
-      const gewinn = verkauf * x.anteil;
-      const gleich = d.wiederkaufAnderswo ? Infinity : verkaufKosten(d, x.p, verkauf) + kaufKosten(d, x.p, verkauf); // z. B. Mitarbeiterprogramm: dort kein freier Kauf
-      const alsEtf = etfDepot && etfDepot !== x.p.depot ? verkaufKosten(d, x.p, verkauf) + kaufKosten(dk[etfDepot], {}, verkauf) : Infinity;
-      const kosten = Math.min(gleich, alsEtf);
-      if (gewinn * ABGELTUNG <= kosten) { lohntNicht.push({ p: x.p, kosten, gewinn }); continue; } // Gebühren größer als die gesparte Steuer
-      plan.push({ p: x.p, verkauf, gewinn, kosten, etf: alsEtf < gleich });
-      offen -= gewinn;
-    }
-    const gewinn = plan.reduce((s2, x) => s2 + x.gewinn, 0), kosten = plan.reduce((s2, x) => s2 + x.kosten, 0);
-    const netto = gewinn * ABGELTUNG - kosten;
+    const { dk, etfDepot, gesperrt, plan, lohntNicht, ohneKosten, gewinn, kosten, netto } = freibetragPlan(rest, pos);
     const krypto = pos.some((x) => anlageart(x.p) === 'Krypto');
     if (plan.length && netto > 5) liste.push({
       titel: `${geldRund(rest)} Sparerpauschbetrag noch frei`,
       text: `Gewinne steuerfrei mitnehmen und wieder anlegen: nach Gebühren ≈ ${geldRund(netto)} weniger Steuer später.`,
       gewicht: netto, aktion: 'steuer', euro: netto, art: 'jahr', schluessel: `freibetrag:${heute().getFullYear()}`,
+      plan, // für die Freistellungsaufträge: welcher Gewinn in welchem Depot anfällt
       detail: {
         warum: 'Bis zum Sparerpauschbetrag sind Gewinne steuerfrei – aber nur im jeweiligen Jahr, der Rest verfällt am 31.12. Verkaufst du Anteile mit Gewinn und legst das Geld sofort wieder an, ändert sich am Depot fast nichts. Nur dein Einstandskurs steigt: Beim späteren Verkauf ist der steuerpflichtige Gewinn kleiner. Dafür zahlst du heute Gebühren – gerechnet mit den echten Kosten je Depot.',
         zahlen: [['Noch frei bis 31.12.', geldRund(rest)], ['Verkaufen und wieder anlegen', ''],
-          ...plan.map((x) => [x.p.name + (x.etf ? (dk[x.p.depot].wiederkaufAnderswo ? ` → im ${etfDepot} wieder anlegen` : ' → als breiter ETF') : ''), `≈\u00a0${geldRund(x.verkauf)}`]),
+          ...plan.map((x) => [x.p.name + (x.etf ? (dk[x.p.depot].wiederkaufAnderswo ? ` → im ${etfDepot} wieder anlegen` : ' → als breiter ETF') : ''), `≈\u00a0${geldRund(x.verkauf)} · Kosten ${geld(x.kosten)}`]),
           ['Gewinn, der steuerfrei wird', `≈\u00a0${geldRund(gewinn)}`],
           ['Steuer, die später wegfällt', `≈\u00a0${geldRund(gewinn * ABGELTUNG)}`],
           ['Gebühren, Aufschläge und Kursspanne', `−\u00a0${geld(kosten)}`],
@@ -6060,6 +6192,83 @@ function steuerUebersicht(jahr) {
   return { posten, pflichtig, freibetrag, steuer: Math.max(0, pflichtig - freibetrag) * ABGELTUNG, offen };
 }
 
+// Freistellungsaufträge: je Bank (Depot oder Tagesgeld-Bank), was dort im Jahr steuerpflichtig anfällt, und was beantragt ist
+// (daten.freistellung[id] = Betrag, gilt bis auf Widerruf). Tagesgeld-Konten ohne Steuer-Angabe (k.steuer leer) gelten
+// als Bank ohne deutschen Steuerabzug (z. B. Bigbank): dort braucht es keinen Auftrag, die Zinsen zählen erst in der
+// Steuererklärung. Im laufenden Jahr kommt der Gewinn aus dem Freibetrag-Plan dazu (außer „Passt nicht“).
+function freistellungStellen(jahr, mitPlan = true) {
+  const stellen = new Map();
+  const stelle = (id, name) => {
+    if (!stellen.has(id)) stellen.set(id, { id, name, bedarf: 0, plan: 0, abzug: true, beantragt: ((daten.freistellung || {})[id]) || 0 });
+    return stellen.get(id);
+  };
+  for (const p of daten.positionen) if (anlageart(p) !== 'Krypto') stelle(`depot:${p.depot}`, p.depot);
+  const bankVon = (k) => { const s = stelle(`bank:${k.bank}`, k.bank); if (k.steuer == null) s.abzug = false; return s; };
+  for (const k of tgAktiv()) bankVon(k);
+  for (const x of steuerPosten(jahr)) {
+    const [art, id] = x.schluessel.split(':');
+    let s = null;
+    if (art === 'tg') { const k = tgKonten().find((y) => y.id === id); if (k) s = bankVon(k); }
+    else { const p = daten.positionen.find((y) => y.id === id); if (p) s = stelle(`depot:${p.depot}`, p.depot); }
+    if (s) s.bedarf += (x.betrag || 0) * x.anteil;
+  }
+  if (mitPlan && jahr === heute().getFullYear()) {
+    const b = befunde().find((y) => y.schluessel === `freibetrag:${jahr}`);
+    if (b && b.plan && (befundStatus(b) || {}).status !== 'nein') {
+      for (const x of b.plan) { const s = stelle(`depot:${x.p.depot}`, x.p.depot); s.plan += x.gewinn; s.bedarf += x.gewinn; }
+    }
+  }
+  for (const s of stellen.values()) if (s.beantragt > 0) s.abzug = true; // eingetragener Auftrag: die Bank zieht also Steuer ab
+  return [...stellen.values()].sort((a, b) => b.abzug - a.abzug || b.bedarf - a.bedarf);
+}
+
+function freistellungZeichnen(jahr, freibetrag) {
+  const ul = document.getElementById('st-fsa');
+  ul.innerHTML = '';
+  const stellen = freistellungStellen(jahr);
+  for (const s of stellen) {
+    const li = document.createElement('li');
+    const fehlt = s.abzug ? Math.max(0, s.bedarf - s.beantragt) : 0;
+    li.className = 'tippbar';
+    li.dataset.freistellung = s.id;
+    li.innerHTML = `<span class="name"><span class="n"></span><small></small></span><span class="wert"></span>`;
+    li.querySelector('.n').textContent = s.name;
+    li.querySelector('small').textContent = !s.abzug
+      ? `zieht keine Steuer ab – kein Auftrag nötig · ≈ ${geldRund(s.bedarf)} zählen erst in der Steuererklärung`
+      : `braucht ≈ ${geldRund(s.bedarf)}${s.plan ? ` (davon ${geldRund(s.plan)} Freibetrag-Plan)` : ''} · beantragt ${geld(s.beantragt)}`;
+    li.querySelector('.wert').innerHTML = !s.abzug ? '<small>–</small>'
+      : fehlt >= 1 ? `${geld(s.beantragt)}<small class="neg">${geldRund(fehlt)} zu wenig</small>`
+        : `${geld(s.beantragt)}<small class="pos">✓ reicht</small>`;
+    ul.appendChild(li);
+  }
+  const mitAbzug = stellen.filter((s) => s.abzug);
+  const beantragt = mitAbzug.reduce((s, x) => s + x.beantragt, 0);
+  const braucht = mitAbzug.reduce((s, x) => s + x.bedarf, 0);
+  const li = document.createElement('li');
+  li.innerHTML = `<span class="name"><span class="n">Zusammen beantragt</span><small></small></span><span class="wert"></span>`;
+  li.querySelector('small').textContent = `Banken mit Steuerabzug brauchen ≈ ${geldRund(braucht)} · erlaubt sind höchstens ${geld(freibetrag)}`;
+  li.querySelector('.wert').innerHTML = beantragt > freibetrag + 0.005
+    ? `${geld(beantragt)}<small class="neg">mehr als erlaubt</small>` : `${geld(beantragt)}<small>von ${geld(freibetrag)}</small>`;
+  ul.appendChild(li);
+}
+
+function freistellungErfassen(id) {
+  const s = freistellungStellen(steuerAnsichtJahr || heute().getFullYear()).find((x) => x.id === id);
+  if (!s) return;
+  const text = prompt(`Freistellungsauftrag bei ${s.name} (€)\n\n${s.abzug ? '' : `Laut deinen Angaben zieht ${s.name} keine Steuer ab (Bank ohne deutsche Niederlassung) – dann brauchst du dort keinen Auftrag. Gibt es doch einen, trag ihn hier ein.\n\n`}So viel Ertrag im Jahr bleibt dort ohne Steuerabzug. Steht im Online-Banking der Bank, meist unter „Steuern“ oder „Freistellungsauftrag“.\n\nDort fällt dieses Jahr ≈ ${geldRund(s.bedarf)} an. Alle Aufträge zusammen: höchstens 2.000 €.\nLeer lassen = kein Auftrag.`,
+    s.beantragt ? zahl(s.beantragt, 2) : '');
+  if (text == null) return;
+  daten.freistellung = daten.freistellung || {};
+  if (!text.trim()) delete daten.freistellung[id];
+  else {
+    const betrag = parseZahl(text);
+    if (!(betrag >= 0)) { alert('Bitte einen Betrag in Euro eintragen, z. B. 1.000.'); return; }
+    daten.freistellung[id] = betrag;
+  }
+  speichern();
+  steuerAnzeigen();
+}
+
 function steuerAnzeigen() {
   const h = heute();
   // Bis Ende April zuerst das Vorjahr (dann kommen die Bescheinigungen), danach das laufende Jahr
@@ -6087,6 +6296,7 @@ function steuerAnzeigen() {
     liste.appendChild(li);
   }
   if (!u.posten.length) liste.innerHTML = '<li><span class="name unter">Keine Kapitalerträge für dieses Jahr.</span></li>';
+  freistellungZeichnen(steuerAnsichtJahr, u.freibetrag);
   document.getElementById('st-fuss').textContent =
     `Tippe auf einen Betrag, um ihn mit der Jahressteuerbescheinigung zu bestätigen. Vorabpauschale mit Basiszins ${BASISZINS[steuerAnsichtJahr - 1] != null ? zahl(BASISZINS[steuerAnsichtJahr - 1], 2) + ' %' : '–'} (BMF). ` +
     'Verkäufe und Ausschüttungen von Fonds sind noch nicht enthalten. Keine Steuerberatung.';
@@ -7545,6 +7755,8 @@ document.addEventListener('click', (e) => {
   if (sj) { steuerAnsichtJahr = Number(sj); steuerAnzeigen(); return; }
   const sp = e.target.closest('[data-steuer-posten]')?.dataset.steuerPosten;
   if (sp) { steuerPostenBestaetigen(sp); return; }
+  const fsa = e.target.closest('[data-freistellung]')?.dataset.freistellung;
+  if (fsa) { freistellungErfassen(fsa); return; }
   const tgk = e.target.closest('[data-tg-konto]')?.dataset.tgKonto;
   if (tgk) { tgKontoAnzeigen(tgk); return; }
   const posZeile = e.target.closest('[data-pos]');
@@ -7580,6 +7792,8 @@ document.addEventListener('click', (e) => {
     'gewinn-liste': () => { zeige('ansicht-gewinn'); gewinnAnzeigen(); },
     'detail-zurueck': () => (DETAIL_HERKUNFT[detailHerkunft] || DETAIL_HERKUNFT['ansicht-vermoegen']).zurueck(),
     'detail-pflegen': () => positionAnzeigen(detailPosId),
+    'detail-verkauf': () => verkaufAnzeigen(detailPosId),
+    'verkauf-zurueck': () => detailAnzeigen(detailPosId),
     'pos-wahl': posWahlOeffnen,
     'pos-wahl-fertig': () => { document.getElementById('pos-wahl').hidden = true; },
     'gv-details': () => { zeige('ansicht-gewinn'); gewinnAnzeigen(); }, // gleiche Auswahl wie die Entwicklung
