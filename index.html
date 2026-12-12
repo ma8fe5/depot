@@ -1612,7 +1612,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-12.1420'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-12.1505'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -5674,8 +5674,14 @@ function freibetragPlan(rest, pos) {
   for (const x of kandidaten) {
     if (offen < 1) break;
     const d = dk[x.p.depot];
-    const verkauf = Math.min(x.wert, offen / x.anteil);
-    const gewinn = verkauf * x.anteil;
+    // Steuerlich zählt der Gewinn nach Verkaufskosten (Erlös − Einstand − Verkaufsgebühren), bei Fonds davon 70 %.
+    // Deshalb so viel verkaufen, dass der Gewinn nach Gebühren den freien Rest füllt (Gebühren hängen vom Betrag ab: 3 Runden reichen).
+    const tf = ['ETF', 'Fonds'].includes(anlageart(x.p)) ? 0.7 : 1, roh = (x.wert - x.inv) / x.wert;
+    const steuerGewinn = (v) => Math.max(0, (v * roh - verkaufKosten(d, x.p, v)) * tf);
+    let verkauf = Math.min(x.wert, offen / x.anteil);
+    for (let i = 0; i < 3; i++) verkauf = Math.min(x.wert, (offen / tf + verkaufKosten(d, x.p, verkauf)) / roh);
+    const gewinn = steuerGewinn(verkauf);
+    if (gewinn < 1) continue;
     const gleich = d.wiederkaufAnderswo ? Infinity : verkaufKosten(d, x.p, verkauf) + kaufKosten(d, x.p, verkauf); // z. B. Mitarbeiterprogramm: dort kein freier Kauf
     const alsEtf = etfDepot && etfDepot !== x.p.depot ? verkaufKosten(d, x.p, verkauf) + kaufKosten(dk[etfDepot], {}, verkauf) : Infinity;
     const kosten = Math.min(gleich, alsEtf);
