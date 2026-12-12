@@ -168,7 +168,7 @@
   .hinweis { position: relative; }
   .hinweis-weg { border: 0; background: none; color: inherit; font: inherit; font-size: 22px; line-height: 1; padding: 0 2px; margin: -2px -4px 0 4px; opacity: 0.7; cursor: pointer; }
   .hinweis > .hinweis-weg { position: absolute; top: 10px; right: 12px; margin: 0; }
-  #check-hinweis, #steuer-hinweis, #angaben-hinweis { padding-right: 40px; }
+  #check-hinweis, #steuer-hinweis, #angaben-hinweis, #fsa-hinweis { padding-right: 40px; }
   .hinweis-zeile .chevron { width: 8px; height: 13px; }
   .hinweis .knopf { margin-top: 10px; padding: 8px 14px; font-size: 15px; background: var(--hinweis-text); color: var(--hinweis); }
 
@@ -781,6 +781,13 @@
       <button class="hinweis-weg" data-aktion="steuer-hinweis-weg" aria-label="Hinweis ausblenden">×</button>
     </div>
 
+    <div id="fsa-hinweis" class="hinweis" hidden>
+      <svg><use href="#i-kalender"/></svg>
+      <div><b>Freistellungsauftrag</b> · <span id="fsa-hinweis-text"></span><br>
+        <button class="knopf" data-aktion="fsa-ansehen">Ansehen</button></div>
+      <button class="hinweis-weg" data-aktion="fsa-hinweis-weg" aria-label="Hinweis ausblenden">×</button>
+    </div>
+
     <div id="backup-hinweis" class="hinweis" hidden>
       <svg><use href="#i-wolke"/></svg>
       <div><b>Backup</b> · <span id="backup-text"></span><br>
@@ -1336,6 +1343,8 @@
     <div class="abschnitt">Freistellungsaufträge</div>
     <p class="unter" style="margin: -2px 18px 12px">Sagt der Bank, bis zu welchem Betrag sie keine Steuer abzieht. Fehlt er oder ist er zu klein, zieht sie 26,4 % ab – zurück gibt es das erst mit der Steuererklärung. Tippe auf eine Bank, um deinen Auftrag einzutragen.</p>
     <div class="karte liste-karte"><ul class="liste" id="st-fsa"></ul></div>
+    <div class="knoepfe" style="margin: 0 0 6px"><button class="knopf zweit breit" data-aktion="fsa-geprueft">Stimmt mit dem Online-Banking überein</button></div>
+    <p class="unter" id="st-fsa-geprueft" style="margin: 0 18px 12px; text-align: center"></p>
     <p class="fuss" id="st-fuss"></p>
   </section>
 
@@ -1603,7 +1612,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-10.0842'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-12.1420'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -5545,6 +5554,7 @@ function hauptRendern() {
   const st = steuerUebersicht(heute().getFullYear());
   document.getElementById('mehr-steuer').textContent = `${heute().getFullYear()}: ${zahl((st.pflichtig / st.freibetrag) * 100, 0)} % vom Freibetrag`;
   steuerHinweis();
+  fsaHinweis();
   angabenHinweis();
   const anzahlBefunde = befundeOffen().length;
   befundeZahl(anzahlBefunde);
@@ -6203,7 +6213,7 @@ function freistellungStellen(jahr, mitPlan = true) {
     return stellen.get(id);
   };
   for (const p of daten.positionen) if (anlageart(p) !== 'Krypto') stelle(`depot:${p.depot}`, p.depot);
-  const bankVon = (k) => { const s = stelle(`bank:${k.bank}`, k.bank); if (k.steuer == null) s.abzug = false; return s; };
+  const bankVon = (k) => { const s = stelle(`bank:${k.bank}`, k.bank); if (!k.steuer) s.abzug = false; return s; }; // 0 oder leer = ohne Steuerabzug (wie bei den Erträgen)
   for (const k of tgAktiv()) bankVon(k);
   for (const x of steuerPosten(jahr)) {
     const [art, id] = x.schluessel.split(':');
@@ -6297,6 +6307,9 @@ function steuerAnzeigen() {
   }
   if (!u.posten.length) liste.innerHTML = '<li><span class="name unter">Keine Kapitalerträge für dieses Jahr.</span></li>';
   freistellungZeichnen(steuerAnsichtJahr, u.freibetrag);
+  document.getElementById('st-fsa-geprueft').textContent = daten.freistellungGeprueft
+    ? `Zuletzt abgeglichen am ${new Date(daten.freistellungGeprueft).toLocaleDateString('de-DE')}. Die App fragt alle 3 Monate wieder.`
+    : 'Noch nicht abgeglichen. Die App erinnert dich alle 3 Monate daran.';
   document.getElementById('st-fuss').textContent =
     `Tippe auf einen Betrag, um ihn mit der Jahressteuerbescheinigung zu bestätigen. Vorabpauschale mit Basiszins ${BASISZINS[steuerAnsichtJahr - 1] != null ? zahl(BASISZINS[steuerAnsichtJahr - 1], 2) + ' %' : '–'} (BMF). ` +
     'Verkäufe und Ausschüttungen von Fonds sind noch nicht enthalten. Keine Steuerberatung.';
@@ -6331,6 +6344,51 @@ function steuerHinweis() {
     `${offen} geschätzte${offen === 1 ? 'r' : ''} Betrag${offen === 1 ? '' : 'e'} für ${jahr} – bitte mit den Jahressteuerbescheinigungen bestätigen.`;
 }
 
+// Freistellungsaufträge: meldet sich von selbst, damit nirgends unnötig Steuer abgezogen wird.
+// Vorrang: 1. unnötiger Abzug (bei einer Bank zu wenig, obwohl insgesamt noch Freibetrag frei ist)
+//          2. Bank mit Steuerabzug ohne eingetragenen Auftrag   3. alle 3 Monate: noch aktuell?
+const FSA_PRUEFEN_TAGE = 91;
+let fsaHinweisWeg = false;
+
+function fsaLage() {
+  const jahr = heute().getFullYear();
+  const freibetrag = steuerUebersicht(jahr).freibetrag;
+  const stellen = freistellungStellen(jahr).filter((x) => x.abzug);
+  const genutzt = stellen.reduce((sum, x) => sum + Math.min(x.beantragt, x.bedarf), 0);
+  const eingetragen = (x) => !!daten.freistellung && x.id in daten.freistellung;
+  const ohne = stellen.filter((x) => !eingetragen(x) && x.bedarf >= 1);
+  // nur bei eingetragenen Aufträgen ausrechnen – ohne Angabe kennt die App den Auftrag nicht
+  const zuWenig = stellen.filter((x) => eingetragen(x) && x.bedarf - x.beantragt >= 1);
+  const fehlt = zuWenig.reduce((sum, x) => sum + x.bedarf - x.beantragt, 0);
+  const unnoetig = Math.max(0, Math.min(fehlt, freibetrag - genutzt)); // so viel Ertrag würde besteuert, obwohl Freibetrag frei ist
+  const geprueft = daten.freistellungGeprueft ? (Date.now() - new Date(daten.freistellungGeprueft)) / 864e5 : Infinity;
+  return { jahr, zuWenig, unnoetig, ohne, faellig: geprueft > FSA_PRUEFEN_TAGE };
+}
+
+function fsaHinweis() {
+  let text = '';
+  if (kurse) {
+    const l = fsaLage();
+    const namen = (liste) => (liste.length > 2 ? `${liste.length} Banken` : liste.map((x) => x.name).join(' und '));
+    if (l.ohne.length) {
+      text = `Für ${namen(l.ohne)} fehlt deine Angabe.`;
+    } else if (l.unnoetig >= 1) {
+      text = `Bei ${namen(l.zuWenig)} zu klein – sonst ≈ ${geld(Math.max(1, Math.round(l.unnoetig * ABGELTUNG)))} Steuer, obwohl Freibetrag frei ist.`;
+    } else if (l.faellig) {
+      text = 'Noch aktuell? Kurz mit dem Online-Banking abgleichen.';
+    }
+  }
+  document.getElementById('fsa-hinweis').hidden = fsaHinweisWeg || !text;
+  document.getElementById('fsa-hinweis-text').textContent = text;
+}
+
+function fsaGeprueft() {
+  daten.freistellungGeprueft = new Date().toISOString();
+  speichern();
+  steuerAnzeigen();
+  toast('Danke – die App fragt in 3 Monaten wieder.');
+}
+
 // ---------- Monats-Check ----------
 
 // Weggeklickt gilt nur bis zum nächsten Öffnen der App (Neustart oder länger als 5 Minuten im Hintergrund)
@@ -6338,8 +6396,8 @@ let checkHinweisWeg = false;
 let checkHinweisVerlassen = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') { checkHinweisVerlassen = Date.now(); return; }
-  if ((checkHinweisWeg || steuerHinweisWeg || angabenHinweisWeg) && Date.now() - checkHinweisVerlassen > 5 * 60 * 1000) {
-    checkHinweisWeg = false; steuerHinweisWeg = false; angabenHinweisWeg = false;
+  if ((checkHinweisWeg || steuerHinweisWeg || angabenHinweisWeg || fsaHinweisWeg) && Date.now() - checkHinweisVerlassen > 5 * 60 * 1000) {
+    checkHinweisWeg = false; steuerHinweisWeg = false; angabenHinweisWeg = false; fsaHinweisWeg = false;
     if (daten && kurse) hauptRendern();
   }
 });
@@ -7842,6 +7900,9 @@ document.addEventListener('click', (e) => {
     'foto-tippen': () => { hebelAngabeErfassen(foto.id); angabenListe(); zeige('ansicht-angaben'); },
     'angaben-zurueck': () => hauptAnzeigen(),
     'steuer-hinweis-weg': () => { steuerHinweisWeg = true; hauptRendern(); },
+    'fsa-hinweis-weg': () => { fsaHinweisWeg = true; hauptRendern(); },
+    'fsa-ansehen': () => { steuerAnsichtJahr = heute().getFullYear(); steuerAnzeigen(); },
+    'fsa-geprueft': fsaGeprueft,
     rente: () => { zeige('ansicht-rente'); renteAnzeigen(); },
     'rt-einkommen': () => rtUnterseite('ansicht-rt-einkommen'),
     'rt-depot': () => rtUnterseite('ansicht-rt-depot'),
