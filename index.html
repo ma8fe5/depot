@@ -1612,7 +1612,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-12.1505'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-13.0902'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -5657,8 +5657,15 @@ function verkaufbar(x) {
   return { ...x, wert: (x.wert * stueck) / bestand, inv: frei.reduce((s, b) => s + b.betrag + gratisWert(b), 0), stueck, gesperrt };
 }
 
+// ganze Jahre bis Rentenbeginn (für Hochrechnungen wiederkehrender Kosten)
+function jahreBisRente() {
+  const ziel = rentenbeginn();
+  return ziel ? Math.max(0, Math.floor((ziel - heute()) / (365.25 * 864e5))) : 0;
+}
+
 // Freibetrag-Plan: Gewinne bis zum freien Rest steuerfrei realisieren und wieder anlegen – je Depot mit echten Kosten.
 // Wiederanlage gleich oder – wenn günstiger – als breiter ETF im Depot mit etfDepot. Krypto folgt eigenen Regeln.
+const FREIBETRAG_KOSTEN_MAX = 1 / 3; // höchstens ein Drittel der späteren Steuerersparnis darf an Gebühren draufgehen
 function freibetragPlan(rest, pos) {
   const dk = hebelAngaben().depotKosten || {};
   const etfDepot = Object.keys(dk).find((d) => dk[d].etfDepot);
@@ -5685,8 +5692,11 @@ function freibetragPlan(rest, pos) {
     const gleich = d.wiederkaufAnderswo ? Infinity : verkaufKosten(d, x.p, verkauf) + kaufKosten(d, x.p, verkauf); // z. B. Mitarbeiterprogramm: dort kein freier Kauf
     const alsEtf = etfDepot && etfDepot !== x.p.depot ? verkaufKosten(d, x.p, verkauf) + kaufKosten(dk[etfDepot], {}, verkauf) : Infinity;
     const kosten = Math.min(gleich, alsEtf);
-    if (gewinn * ABGELTUNG <= kosten) { lohntNicht.push({ p: x.p, kosten, gewinn }); continue; } // Gebühren größer als die gesparte Steuer
-    plan.push({ p: x.p, verkauf, gewinn, kosten, etf: alsEtf < gleich });
+    // Gebühren sind heute sicher weg, die Steuerersparnis kommt erst später (und nur, wenn dann Steuer anfiele).
+    // Deshalb nur, wo die Gebühren höchstens ein Drittel der Ersparnis fressen – sonst vernichtet das Umschichten eher Wert.
+    const anteilKosten = kosten / (gewinn * ABGELTUNG);
+    if (anteilKosten > FREIBETRAG_KOSTEN_MAX) { lohntNicht.push({ p: x.p, kosten, gewinn, anteilKosten }); continue; }
+    plan.push({ p: x.p, verkauf, gewinn, kosten, anteilKosten, etf: alsEtf < gleich });
     offen -= gewinn;
   }
   const gewinn = plan.reduce((s, x) => s + x.gewinn, 0), kosten = plan.reduce((s, x) => s + x.kosten, 0);
@@ -5889,17 +5899,19 @@ function befunde() {
     const krypto = pos.some((x) => anlageart(x.p) === 'Krypto');
     if (plan.length && netto > 5) liste.push({
       titel: `${geldRund(rest)} Sparerpauschbetrag noch frei`,
-      text: `Gewinne steuerfrei mitnehmen und wieder anlegen: nach Gebühren ≈ ${geldRund(netto)} weniger Steuer später.`,
-      gewicht: netto, aktion: 'steuer', euro: netto, art: 'jahr', schluessel: `freibetrag:${heute().getFullYear()}`,
+      text: `Gewinne steuerfrei mitnehmen und wieder anlegen: höchstens ≈ ${geldRund(netto)} weniger Steuer später – dafür heute ${geld(kosten)} Gebühren.`,
+      gewicht: netto, aktion: 'steuer', euro: netto, bis: true, art: 'jahr', schluessel: `freibetrag:${heute().getFullYear()}`,
       plan, // für die Freistellungsaufträge: welcher Gewinn in welchem Depot anfällt
       detail: {
-        warum: 'Bis zum Sparerpauschbetrag sind Gewinne steuerfrei – aber nur im jeweiligen Jahr, der Rest verfällt am 31.12. Verkaufst du Anteile mit Gewinn und legst das Geld sofort wieder an, ändert sich am Depot fast nichts. Nur dein Einstandskurs steigt: Beim späteren Verkauf ist der steuerpflichtige Gewinn kleiner. Dafür zahlst du heute Gebühren – gerechnet mit den echten Kosten je Depot.',
+        warum: 'Bis zum Sparerpauschbetrag sind Gewinne steuerfrei – aber nur im jeweiligen Jahr, der Rest verfällt am 31.12. Verkaufst du Anteile mit Gewinn und legst das Geld sofort wieder an, ändert sich am Depot fast nichts. Nur dein Einstandskurs steigt: Beim späteren Verkauf ist der steuerpflichtige Gewinn kleiner. Der Haken: Die Gebühren sind heute sicher weg – dein Depot wird dadurch kleiner. Die Steuerersparnis kommt erst beim späteren Verkauf und nur, wenn dann Steuer anfiele. Deshalb plant die App nur Verkäufe, bei denen die Gebühren höchstens ein Drittel der Ersparnis fressen.',
         zahlen: [['Noch frei bis 31.12.', geldRund(rest)], ['Verkaufen und wieder anlegen', ''],
-          ...plan.map((x) => [x.p.name + (x.etf ? (dk[x.p.depot].wiederkaufAnderswo ? ` → im ${etfDepot} wieder anlegen` : ' → als breiter ETF') : ''), `≈\u00a0${geldRund(x.verkauf)} · Kosten ${geld(x.kosten)}`]),
+          ...plan.map((x) => [x.p.name + (x.etf ? (dk[x.p.depot].wiederkaufAnderswo ? ` → im ${etfDepot} wieder anlegen` : ' → als breiter ETF') : ''), `≈\u00a0${geldRund(x.verkauf)} · Kosten ${geld(x.kosten)} (${zahl(x.anteilKosten * 100, 0)}\u00a0% der Ersparnis)`]),
           ['Gewinn, der steuerfrei wird', `≈\u00a0${geldRund(gewinn)}`],
-          ['Steuer, die später wegfällt', `≈\u00a0${geldRund(gewinn * ABGELTUNG)}`],
-          ['Gebühren, Aufschläge und Kursspanne', `−\u00a0${geld(kosten)}`],
-          ['Vorteil netto', `≈\u00a0${geldRund(netto)}`]],
+          ['Gebühren, Aufschläge und Kursspanne – heute sicher weg', `−\u00a0${geld(kosten)}`],
+          ['Steuer, die später wegfällt – nur, wenn dann Steuer anfiele', `bis ≈\u00a0${geldRund(gewinn * ABGELTUNG)}`],
+          ['Davon fressen die Gebühren', `${zahl((kosten / (gewinn * ABGELTUNG)) * 100, 0)}\u00a0%`],
+          ['Vorteil netto', `höchstens ≈\u00a0${geldRund(netto)}`],
+          ...(jahreBisRente() >= 2 ? [[`Gebühren, wenn du das jedes Jahr bis ${(rentenbeginn() || heute()).getFullYear()} machst`, `≈\u00a0${geldRund(kosten * jahreBisRente())}`]] : [])],
         tun: [...plan.map((x) => `<b>${x.p.name}:</b> für ≈\u00a0${geldRund(x.verkauf)} verkaufen und ${!x.etf ? 'sofort wieder kaufen – gleicher Betrag, gleicher Handelsplatz, gleicher Tag.'
             : dk[x.p.depot].wiederkaufAnderswo ? `den Erlös im ${etfDepot} wieder anlegen.` : `den Erlös als breiten ETF im ${etfDepot} anlegen – spart den Ausgabeaufschlag und senkt die laufenden Kosten.`}`),
           '<b>Bis Mitte Dezember:</b> Die Abrechnung muss noch im alten Jahr gebucht werden.',
@@ -5909,7 +5921,7 @@ function befunde() {
             return `${p.name}: ${zahl(g.reduce((s2, y) => s2 + y.stueck, 0), 0)} Aktien noch gesperrt – nächste Freigabe ${deDatum(isoDatum(g[0].ab))} (${zahl(g[0].stueck, 0)} Stück).`;
           }),
           ...[...new Set(plan.map((x) => dk[x.p.depot].hinweis).filter(Boolean))],
-          ...lohntNicht.map((x) => `${x.p.name}: geprüft, lohnt sich nicht – Kosten ≈\u00a0${geld(x.kosten)} höher als die gesparte Steuer.`),
+          ...lohntNicht.map((x) => `${x.p.name}: geprüft, lohnt sich nicht – die Gebühren (≈\u00a0${geld(x.kosten)}) würden ${zahl(x.anteilKosten * 100, 0)}\u00a0% der Steuerersparnis fressen.`),
           ...ohneKosten.map((x) => `${x.p.name} (${x.p.depot}): noch ohne Gebühren gerechnet – fehlen mir noch.`),
           ...(krypto ? ['Bitcoin zählt nicht zum Sparerpauschbetrag: Gewinne sind nach einem Jahr Haltedauer ohnehin steuerfrei, davor gilt eine eigene Freigrenze von 1.000 € – ein Wiederkauf würde die Jahresfrist neu starten.'] : []),
           'Gerechnet mit den Gebühren unter Menü → Meine Daten → Gebühren je Depot – vor dem Handeln kurz im Preisverzeichnis prüfen.',
@@ -6008,7 +6020,7 @@ function befundAnzeigen(schluessel) {
   document.getElementById('bf-titel').textContent = b.titel;
   document.getElementById('bf-wirkung').hidden = !(b.euro > 0);
   if (b.euro > 0) document.getElementById('bf-betrag').innerHTML = b.art === 'jahr'
-    ? `<span>+${eurGanz.format(b.euro)}<small>pro Jahr</small></span><span>+${eurGanz.format(b.euro * jahre)}<small>bis ${ziel.getFullYear()}</small></span>`
+    ? `<span>${b.bis ? 'bis ' : '+'}${eurGanz.format(b.euro)}<small>pro Jahr${b.bis ? ', nach Gebühren' : ''}</small></span><span>${b.bis ? 'bis ' : '+'}${eurGanz.format(b.euro * jahre)}<small>bis ${ziel.getFullYear()}</small></span>`
     : `<span>+${eurGanz.format(b.euro)}<small>${b.art === 'einmal' ? 'einmalig' : `pro Jahr ab ${ziel.getFullYear()}`}</small></span>`;
   const d = b.detail;
   document.getElementById('bf-warum').textContent = d.warum;
