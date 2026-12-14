@@ -1612,7 +1612,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-13.0902'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-14.1207'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -4115,13 +4115,14 @@ function kurveBei(kurve, prozent, weiter = false) {
   return kurve[x0] + ((prozent - x0) / (x1 - x0)) * (kurve[x1] - kurve[x0]);
 }
 
-const dynamikAn = (v) => !(daten.rente && daten.rente.dynamikAn && daten.rente.dynamikAn[v.id] === false);
+const dynamikAn = (v) => !(v.dynamik && v.dynamik.abgelehnt) && !(daten.rente && daten.rente.dynamikAn && daten.rente.dynamikAn[v.id] === false);
 function dynamikFaktor(v, rendite) {
   if (!v.dynamik) return 1;
   return kurveBei(v.dynamik.faktor[dynamikAn(v) ? 'mit' : 'ohne'], rendite);
 }
 function dynamikInfo(v) {
   const d = v.dynamik;
+  if (d.abgelehnt) return `Beitrag ${geld(d.beitrag)}${d.ab ? ` ab ${deDatum(d.ab)}` : ''} · Dynamik abgelehnt`;
   return dynamikAn(v)
     ? `Beitrag steigt jeden ${d.monat} bis ≈ ${geldRund(d.letzterBeitragMit)}`
     : `Beitrag bleibt ${geld(d.beitrag)}`;
@@ -4591,7 +4592,7 @@ function einkommenAnzeigen(a, beginn, inflation, faktor, bisher) {
     li.querySelector('.n').textContent = z.name;
     li.querySelector('small').textContent = z.info;
     li.querySelector('.wert').textContent = z.wert == null ? (z.aus ? 'aus' : 'offen') : geldRund(z.wert);
-    if (z.dynamik) {
+    if (z.dynamik && !z.dynamik.dynamik.abgelehnt) {
       const an = dynamikAn(z.dynamik);
       const knopf = document.createElement('button');
       knopf.className = `chip mini${an ? ' aktiv' : ''}`;
@@ -5620,7 +5621,7 @@ function vertragDetail(h) {
     zahlen,
     tun: ['<b>Beitragsfrei stellen:</b> formlos beim Versicherer oder über den Betreuer.',
       '<b>Gleichen Betrag in ETF-Sparplan:</b> sonst geht der Vorteil verloren.',
-      '<b>Zwischenschritt:</b> Dynamik ablehnen – der Beitrag steigt dann nicht weiter.'],
+      ...(v && v.dynamik && v.dynamik.abgelehnt ? [] : ['<b>Zwischenschritt:</b> Dynamik ablehnen – der Beitrag steigt dann nicht weiter.'])],
     beachte: [v && v.art === 'rente' ? 'Rürup ist steuerlich gefördert; die Rechnung berücksichtigt den Steuervorteil.' : 'Garantien und Todesfallschutz fallen beim ETF weg.',
       'Eine lebenslange Rente gibt es beim ETF nicht – das Geld kann aufgebraucht werden.', 'Rückgängig machen geht meist nur begrenzt – vorher mit dem Versicherer klären.'],
   };
@@ -7306,7 +7307,19 @@ async function nachtragHolen() {
   const j = await r.json();
   const hebel = j && j.hebel && typeof j.hebel === 'object' ? j.hebel : null;
   const stueckNeu = j && Array.isArray(j.positionen) ? j.positionen : [];
-  if (!hebel && !stueckNeu.length) return;
+  const vertraege = j && Array.isArray(j.vertraege) ? j.vertraege : [];
+  if (!hebel && !stueckNeu.length && !vertraege.length) return;
+  // Vertrag geändert (z. B. Beitrag gesenkt, Dynamik abgelehnt): Beitrag und Umrechnungsfaktor „ohne Dynamik“ neu
+  for (const x of vertraege) {
+    const v = ((daten.rente && daten.rente.vorsorge) || []).find((q) => q.id === x.id);
+    if (!v || !v.dynamik) continue;
+    if (Number.isFinite(x.beitrag) && x.beitrag > 0) v.dynamik.beitrag = x.beitrag;
+    if (x.ab) v.dynamik.ab = x.ab;
+    if (x.faktorOhne) v.dynamik.faktor.ohne = x.faktorOhne;
+    if (Number.isFinite(x.beitraegeOhne)) v.dynamik.beitraegeOhne = x.beitraegeOhne;
+    if (x.dynamikAbgelehnt) v.dynamik.abgelehnt = true;
+    if (x.hinweis) v.quelle = `${v.quelle || ''} · ${x.hinweis}`;
+  }
   if (hebel) {
     daten.rente = daten.rente || {};
     daten.rente.hebel = { ...(daten.rente.hebel || {}), ...hebel };
