@@ -1612,7 +1612,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-14.1207'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-16.1217'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -2792,9 +2792,16 @@ function vermoegensVerlauf(start = stichtag('jahr'), bis = null, ohneEinzahlunge
     if (!reihe.length) continue;
     const kaeufe = kaeufeNach(p, k, start).sort((a, b) => a.datum.localeCompare(b.datum));
     const stueckStart = aktuellerBestand(p, k).stueck - kaeufe.reduce((s, c) => s + c.stueck, 0);
-    pos.push({ k, reihe, kaeufe, stueckStart, erster: ersterKauf(p, k), ik: 0, ir: 0, dazu: 0, eingezahlt: 0 });
+    // Taucht die Position erst nach dem Start auf und ist ihr Bestand nicht ganz durch Käufe erklärt (z. B. Altbestand ohne
+    // Kaufeintrag, Umschichtung mit anderem Einstand): Differenz zum Einstand am ersten Tag als Einzahlung zählen –
+    // so endet die Linie „ohne Einzahlungen“ beim selben Gewinn wie die Überschrift (Wert − investiert).
+    const erster = ersterKauf(p, k);
+    const rest = erster && start < erster ? aktuellerBestand(p, k).inv - kaeufe.reduce((s, c) => s + (c.betrag > 0 ? c.betrag : 0), 0) : 0;
+    pos.push({ k, reihe, kaeufe, stueckStart, erster, rest: Math.abs(rest) >= 0.01 ? rest : 0, ik: 0, ir: 0, dazu: 0, eingezahlt: 0 });
     const letztes = reihe[reihe.length - 1][0];
     if (letztes > ende) ende = letztes;
+    // Käufe nach dem letzten Schlusskurs (z. B. Sparrate heute): Linie bis dahin, sonst fehlen sie am Ende
+    for (const c of kaeufe) if (c.datum > ende && c.datum <= isoDatum(heute())) ende = c.datum;
   }
   if (bis && bis < ende) ende = bis;
   if (!pos.length || ende <= start) return null;
@@ -2814,6 +2821,7 @@ function vermoegensVerlauf(start = stichtag('jahr'), bis = null, ohneEinzahlunge
       }
       while (x.ir < x.reihe.length && x.reihe[x.ir][0] <= t) x.ir++;
       if (x.erster && t < x.erster) continue;
+      if (x.rest) { x.eingezahlt += x.rest; x.rest = 0; }
       // ab dem Kursdatum der aktuelle Kurs, damit das Chart-Ende zur Kachel passt
       const kurs = x.k.datum && t >= x.k.datum ? x.k.eur : (x.ir > 0 ? x.reihe[x.ir - 1][1] : null);
       if (kurs == null) continue;
@@ -5391,8 +5399,9 @@ function entwicklungZeichnen() {
 
   entwicklungGewinn();
 
-  // Zeiträume: Einzahlungen herausrechnen, damit Linie und Gewinn dieselbe Richtung zeigen; „Seit Eröffnung“ zeigt den echten Wert
-  const bereinigt = entwicklungZeitraum !== 'gesamt';
+  // Einzahlungen herausrechnen, damit Linie und Gewinn dasselbe zeigen (auch „Seit Eröffnung“: Linie = Gewinn, Start bei 0 €;
+  // den Wert mit Einzahlungen zeigt die Karte darüber)
+  const bereinigt = true;
   let verlauf = vermoegensVerlauf(start, bis, bereinigt);
   if (entwicklungZeitraum === 'vortag') {
     // Vortag: genau die beiden Werte, aus denen der Gewinn entsteht – je Position letzter Schlusskurs gegen den davor
@@ -5430,7 +5439,7 @@ function entwicklungZeichnen() {
     chartEl.innerHTML = '<p class="unter">Für diesen Zeitraum fehlen noch Kursdaten.</p>';
   }
   hinweis.textContent = [
-    bereinigt && verlauf && verlauf.einzahlungen >= 0.5 ? `Ohne ${geld(verlauf.einzahlungen)} Einzahlungen im Zeitraum – so zeigt die Linie nur die Kursentwicklung.` : '',
+    bereinigt && verlauf && verlauf.einzahlungen >= 0.5 ? (entwicklungZeitraum === 'gesamt' ? '' : `Ohne ${geld(verlauf.einzahlungen)} Einzahlungen im Zeitraum – so zeigt die Linie nur die Kursentwicklung.`) : '',
     vollstaendig ? '' : `Kurse ab ${deDatum(ersterVollerTag)} – ältere Jahre folgen, sobald die Kurshistorie importiert ist.`,
   ].filter(Boolean).join(' ');
 }
