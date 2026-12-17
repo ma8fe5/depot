@@ -1631,7 +1631,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-17.1649'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-17.1938'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6321,7 +6321,7 @@ function steuerPosten(jahr) {
 // Konten des Haushalts für die Übersicht (daten.haushalt.konten – Namen stehen nur in den eigenen Daten):
 // { id, gruppe: 'giro'|'tg'|'depot', name, quelle?: 'tg:<id>'|'depot:<Depot>', fsaMit?: id, ohneAbzug?: true, seit?: Jahr }
 // Mit Quelle rechnet die App selbst, ohne Quelle trägst du die Erträge ein. Was in der Liste fehlt, hängt die App an.
-const ST_GRUPPEN = { giro: 'Girokonto', tg: 'Tagesgeld', depot: 'Depots' };
+const ST_GRUPPEN = { giro: 'Girokonto', tg: 'Tagesgeld', depot: 'Depots', kinder: 'Altersvorsorge Depots Kinder' };
 function haushaltKonten(jahr) {
   const liste = ((daten.haushalt && daten.haushalt.konten) || []).filter((k) => !k.seit || k.seit <= jahr).map((k) => ({ ...k }));
   const da = new Set(liste.map((k) => k.quelle).filter(Boolean));
@@ -6336,7 +6336,12 @@ function haushaltKonten(jahr) {
 // Wo der Freistellungsauftrag eines Kontos steht (Schlüssel in daten.freistellung)
 function kontoStelle(k) {
   if (k.quelle && k.quelle.startsWith('tg:')) { const t = tgKonten().find((y) => `tg:${y.id}` === k.quelle); return t ? `bank:${t.bank}` : null; }
-  return k.quelle || `konto:${k.fsaMit || k.id}`;
+  if (k.quelle) return k.quelle;
+  if (!k.fsaMit) return `konto:${k.id}`;
+  // gemeinsamer Auftrag mit einem anderen Konto – auch mit einem, das die App selbst rechnet (z. B. depot:<Depot>)
+  const o = ((daten.haushalt && daten.haushalt.konten) || []).find((y) => y.id === k.fsaMit);
+  if (o) return o.quelle ? kontoStelle(o) : `konto:${o.id}`;
+  return /^(depot|tg):/.test(k.fsaMit) ? kontoStelle({ quelle: k.fsaMit }) : `konto:${k.fsaMit}`;
 }
 // Gehört ein Posten zu diesem Konto?
 function postenGehoertZu(x, k) {
