@@ -1629,7 +1629,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-17.1551'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-17.1557'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6280,7 +6280,7 @@ function steuerPosten(jahr) {
       }
     }
     if (schaetzung < 0.005 && !bestaetigt[`tg:${k.id}`]) continue;
-    posten.push({ schluessel: `tg:${k.id}`, name: `Zinsen ${k.bank}`, art: k.steuer ? 'Zinsen · Steuer zieht die Bank ab' : 'Zinsen · ohne Steuerabzug', schaetzung, anteil: 1 });
+    posten.push({ schluessel: `tg:${k.id}`, name: `Zinsen ${k.bank}`, art: k.steuer ? 'Zinsen · Steuer zieht die Bank ab' : (daten.freistellung || {})[`bank:${k.bank}`] ? 'Zinsen · über den Freistellungsauftrag steuerfrei' : 'Zinsen · ohne Steuerabzug', schaetzung, anteil: 1 });
   }
   // Dividenden: Stück × Dividende je Aktie (Angabe der Position)
   for (const p of daten.positionen) {
