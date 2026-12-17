@@ -513,7 +513,9 @@
   .st-pruef div { display: flex; gap: 8px; align-items: baseline; font-size: 14px; padding: 3px 0; }
   .st-pruef div b { flex-shrink: 0; width: 16px; text-align: center; }
   .st-pruef small { color: var(--text-2); }
-  .st-konten li.st-gruppe { min-height: 0; padding: 14px 18px 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-2); }
+  .st-konten li.st-gruppe { min-height: 0; padding: 10px 18px; margin-top: 6px; background: var(--flaeche-2); font-size: 15px; font-weight: 600; }
+  .st-konten li.st-gruppe span:first-child { flex: 1; }
+  .st-konten li.st-gruppe span + span { font-size: 13px; font-weight: 500; color: var(--text-2); font-variant-numeric: tabular-nums; }
   .st-konten li.st-gruppe::before, .st-konten li.st-gruppe + li::before { display: none; }
   .st-konten .st-ertrag { width: 80px; text-align: right; font-weight: 600; font-size: 15px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
   .st-konten .st-auftrag { width: 86px; text-align: right; font-size: 14px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
@@ -1629,7 +1631,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-17.1631'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-17.1649'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6449,7 +6451,9 @@ function kontenZeichnen(jahr, u) {
   for (const [g, titel] of Object.entries(ST_GRUPPEN)) {
     const gz = zeilen.filter((z) => (ST_GRUPPEN[z.k.gruppe] ? z.k.gruppe : 'depot') === g);
     if (!gz.length) continue;
-    neu(titel.toUpperCase(), 'st-gruppe');
+    const bekannt = gz.filter((z) => z.ertrag != null).reduce((s, z) => s + z.ertrag, 0), luecke = gz.some((z) => z.ertrag == null);
+    const summe = gz.every((z) => z.ertrag == null) ? '? €' : `${geld(bekannt)}${luecke ? ' + ?' : ''}`;
+    neu(`<span>${titel}</span><span>${summe}</span>`, 'st-gruppe');
     for (const z of gz) {
       const stern = z.geteilt.length > 1 ? sterne.get(z.stelle.id).zeichen : '';
       const auftrag = {
