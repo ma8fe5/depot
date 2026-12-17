@@ -512,6 +512,9 @@
   #vkb-vorschau div { padding: 10px 0; } #vkb-vorschau div + div::before { left: 0; }
   #vkb-vorschau dt small, #vkb-vorschau dd small { display: block; font-size: 13px; font-weight: 500; color: var(--text-2); }
   #vkb-vorschau dd { white-space: nowrap; }
+  .entw-kopf { display: flex; align-items: center; gap: 10px; margin: -2px 0 8px; font-size: 16px; font-weight: 600; }
+  .entw-kopf .chips { margin: 0; }
+  .entw-kopf .chip { min-width: 40px; justify-content: center; }
   .st-pruef { margin-top: 10px; }
   .st-pruef div { display: flex; gap: 8px; align-items: baseline; font-size: 14px; padding: 3px 0; }
   .st-pruef div b { flex-shrink: 0; width: 16px; text-align: center; }
@@ -872,7 +875,7 @@
 
     <div class="karte entw-karte">
       <!-- Gewinn für die gewählte Auswahl; Tipp öffnet die Gewinn-Seite -->
-      <div class="chips" id="entw-art" style="margin: -2px 0 8px"><button class="chip" data-entw-art="euro">Gewinn €</button><button class="chip" data-entw-art="prozent">Wertentwicklung %</button></div>
+      <div class="entw-kopf"><span>Wertentwicklung</span><div class="chips" id="entw-art"><button class="chip" data-entw-art="euro">€</button><button class="chip" data-entw-art="prozent">%</button></div></div>
       <div class="zeile-wert tippbar" data-aktion="gv-details" role="button" tabindex="0">
         <div>
           <div class="etikett"><span id="gv-titel">Gewinn seit Eröffnung</span> <svg class="chevron"><use href="#i-weiter"/></svg></div>
@@ -1278,7 +1281,30 @@
     <div class="karte liste-karte"><dl class="zeilen" id="vk-zahlen"></dl></div>
     <div class="abschnitt">Beachte</div>
     <div class="karte"><ul class="bf-punkte leise" id="vk-beachte"></ul></div>
-    <p class="fuss">Schätzung mit dem heutigen Kurs und den Gebühren unter Menü → Meine Daten → Gebühren je Depot. Es wird nichts verkauft. Keine Steuerberatung.</p>
+    <div class="knoepfe"><button class="knopf breit" data-aktion="verkauf-neu" id="verkauf-neu-knopf">Schon verkauft? Verkauf verbuchen</button></div>
+    <div class="karte" id="verkauf-formular" hidden>
+      <div class="posname"><span>Verkauf verbuchen</span><small>Zahlen von der Verkaufsabrechnung</small></div>
+      <div class="raster">
+        <div><label class="feldname">Datum</label><input type="date" id="vkb-datum"></div>
+        <div><label class="feldname">Stück</label><input type="text" inputmode="decimal" id="vkb-stueck"></div>
+      </div>
+      <div class="raster" style="margin-top: 12px">
+        <div><label class="feldname">Kurs je Aktie (€)</label><input type="text" inputmode="decimal" id="vkb-kurs"></div>
+        <div><label class="feldname">Gebühren (€)</label><input type="text" inputmode="decimal" id="vkb-gebuehren" placeholder="0,00"></div>
+      </div>
+      <div class="raster" style="margin-top: 12px">
+        <div><label class="feldname">Steuerpflichtiger Gewinn (€)</label><input type="text" inputmode="decimal" id="vkb-gewinn"></div>
+        <div><label class="feldname">Abgezogene Steuer (€)</label><input type="text" inputmode="decimal" id="vkb-steuer" placeholder="0,00"></div>
+      </div>
+      <p class="unter" style="margin: 8px 2px 0; font-size: 13px">Gewinn: auf der Abrechnung meist „Gewinn / Verlust“. Leer = die App schätzt ihn.</p>
+      <div class="abschnitt" style="margin: 16px 2px 6px">Das ändert sich</div>
+      <dl class="zeilen" id="vkb-vorschau"></dl>
+      <div class="knoepfe">
+        <button class="knopf" data-aktion="verkauf-speichern">Verkauf verbuchen</button>
+        <button class="knopf zweit" data-aktion="verkauf-abbrechen">Abbrechen</button>
+      </div>
+    </div>
+    <p class="fuss">Schätzung mit dem heutigen Kurs und den Gebühren unter Menü → Meine Daten → Gebühren je Depot. Der Rechner verkauft nichts – „Verkauf verbuchen“ trägt einen erfolgten Verkauf mit den Zahlen der Abrechnung ein. Keine Steuerberatung.</p>
   </section>
 
   <!-- Gewinn je Position und Zeitraum -->
@@ -1446,29 +1472,7 @@
   <section id="ansicht-position" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="position-zurueck"><svg><use href="#i-zurueck"/></svg> Details</button></div>
     <div class="titel"><h1 id="pos-name"></h1><div class="unterzeile" id="pos-unter"></div></div>
-    <div class="knoepfe" style="margin-top: 0" id="pos-knoepfe"><button class="knopf" data-aktion="kauf-neu" id="kauf-neu-knopf">Kauf erfassen</button><button class="knopf zweit" data-aktion="verkauf-neu" id="verkauf-neu-knopf">Verkauf verbuchen</button></div>
-    <div class="karte" id="verkauf-formular" hidden>
-      <div class="posname"><span>Verkauf verbuchen</span><small>Zahlen von der Verkaufsabrechnung</small></div>
-      <div class="raster">
-        <div><label class="feldname">Datum</label><input type="date" id="vkb-datum"></div>
-        <div><label class="feldname">Stück</label><input type="text" inputmode="decimal" id="vkb-stueck"></div>
-      </div>
-      <div class="raster" style="margin-top: 12px">
-        <div><label class="feldname">Kurs je Aktie (€)</label><input type="text" inputmode="decimal" id="vkb-kurs"></div>
-        <div><label class="feldname">Gebühren (€)</label><input type="text" inputmode="decimal" id="vkb-gebuehren" placeholder="0,00"></div>
-      </div>
-      <div class="raster" style="margin-top: 12px">
-        <div><label class="feldname">Steuerpflichtiger Gewinn (€)</label><input type="text" inputmode="decimal" id="vkb-gewinn"></div>
-        <div><label class="feldname">Abgezogene Steuer (€)</label><input type="text" inputmode="decimal" id="vkb-steuer" placeholder="0,00"></div>
-      </div>
-      <p class="unter" style="margin: 8px 2px 0; font-size: 13px">Gewinn: auf der Abrechnung meist „Gewinn / Verlust“. Leer = die App schätzt ihn.</p>
-      <div class="abschnitt" style="margin: 16px 2px 6px">Das ändert sich</div>
-      <dl class="zeilen" id="vkb-vorschau"></dl>
-      <div class="knoepfe">
-        <button class="knopf" data-aktion="verkauf-speichern">Verkauf verbuchen</button>
-        <button class="knopf zweit" data-aktion="kauf-abbrechen">Abbrechen</button>
-      </div>
-    </div>
+    <div class="knoepfe" style="margin-top: 0"><button class="knopf breit" data-aktion="kauf-neu" id="kauf-neu-knopf">Kauf erfassen</button></div>
     <div class="karte" id="kauf-formular" hidden>
       <div class="posname"><span id="kauf-titel">Neuer Kauf</span></div>
       <div class="raster">
@@ -1656,7 +1660,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-17.2134'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-17.2221'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -5189,7 +5193,7 @@ function detailAnzeigen(posId) {
   const vk = verkaufRechnung(p);
   // kurz, damit es in die halbe Zeile passt: Gebühren + Steuer zusammen (Details eine Ebene tiefer)
   document.getElementById('detail-verkauf-info').textContent = !vk ? '' : !(vk.x.wert > 0) ? 'noch gesperrt'
-    : vk.gebuehren == null || vk.steuer == null ? 'Kosten ansehen' : `kostet ≈ ${geld(vk.gebuehren + vk.steuer)}`;
+    : 'durchrechnen, verbuchen';
 
   const chartEl = document.getElementById('detail-chart');
   const hinweis = document.getElementById('detail-hinweis');
@@ -5430,7 +5434,8 @@ function entwicklungGewinn(we = null) {
     if (!pill.hidden) setzePill(pill, we.proJahr, `≈ ${pct(we.proJahr).replace(/(,\d)\d/, '$1')} pro Jahr`);
     return;
   }
-  document.getElementById('gv-titel').textContent = a.titel;
+  const t = a.titel.replace(/^Gewinn\s*/, '');
+  document.getElementById('gv-titel').textContent = t.charAt(0).toUpperCase() + t.slice(1);
   el.className = 'wert-gross ' + klasse(a.gewinn);
   el.innerHTML = betragHTML(a.gewinn, true);
   pill.hidden = true; // Prozent auf alle Einzahlungen vermischt alte und neue Einzahlungen – dafür gibt es „Wertentwicklung %“
@@ -5859,6 +5864,10 @@ function verkaufAnzeigen(posId) {
   const v = p && verkaufRechnung(p);
   if (!v) return;
   const { x, d, art } = v;
+  positionId = p.id;
+  document.getElementById('verkauf-formular').hidden = true;
+  document.getElementById('verkauf-neu-knopf').hidden = !(p.stueck > 0);
+  verkaufBearbeitet = false;
   const fonds = ['ETF', 'Fonds'].includes(art);
   const jahr = heute().getFullYear();
   const teilweise = x.wert < v.gesamt - 0.005;
@@ -7108,10 +7117,6 @@ function positionAnzeigen(id) {
   document.getElementById('pos-unter').textContent = `${p.depot} · ${stueckText(p.stueck, p.quelle === 'coingecko' ? 8 : 4)} Stück · ${geld(p.investiert)} investiert`;
   document.getElementById('kauf-formular').hidden = true;
   document.getElementById('kauf-neu-knopf').hidden = false;
-  document.getElementById('verkauf-formular').hidden = true;
-  document.getElementById('pos-knoepfe').hidden = false;
-  document.getElementById('verkauf-neu-knopf').hidden = !(p.stueck > 0);
-  verkaufBearbeitet = false;
 
   // Käufe: neueste zuerst; jeder Kauf lässt sich antippen und bearbeiten
   const ul = document.getElementById('pos-kaeufe');
@@ -7285,8 +7290,7 @@ function verkaufNeu() {
   document.getElementById('vkb-kurs').value = k ? zahl(k.eur, k.eur < 1 ? 4 : 2) : '';
   for (const id of ['vkb-gebuehren', 'vkb-gewinn', 'vkb-steuer']) document.getElementById(id).value = '';
   document.getElementById('verkauf-formular').hidden = false;
-  document.getElementById('kauf-formular').hidden = true;
-  document.getElementById('pos-knoepfe').hidden = true;
+  document.getElementById('verkauf-neu-knopf').hidden = true;
   verkaufBearbeitet = true;
   verkaufVorschau();
   document.getElementById('vkb-stueck').focus();
@@ -7338,8 +7342,9 @@ function verkaufSpeichern() {
   if (z && z[schl] && !(z[schl].datum > `${jahr}-12-31`)) delete z[schl];
   verkaufBearbeitet = false;
   speichern();
-  positionAnzeigen(p.id);
-  toast('Verkauf verbucht.');
+  if (p.stueck > 0 && verkaufRechnung(p)) verkaufAnzeigen(p.id); else positionAnzeigen(p.id);
+  window.scrollTo(0, 0);
+  toast('Verkauf verbucht – steht unter „Käufe & Angaben“.');
 }
 
 // Verkauf rückgängig machen: Stück und Investiert zurück, Buchung weg
@@ -8360,6 +8365,7 @@ document.addEventListener('click', (e) => {
     'kauf-neu': kaufNeu,
     'verkauf-neu': verkaufNeu,
     'verkauf-speichern': verkaufSpeichern,
+    'verkauf-abbrechen': () => { document.getElementById('verkauf-formular').hidden = true; document.getElementById('verkauf-neu-knopf').hidden = false; verkaufBearbeitet = false; },
     'angaben-angleichen': angabenAngleichen,
     'kauf-speichern': kaufSpeichern,
     'kauf-abbrechen': () => positionAnzeigen(positionId),
