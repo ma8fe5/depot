@@ -508,7 +508,25 @@
   .liste.befunde li.mehr-befunde .n { color: var(--akzent); }
   .liste.befunde li.befund-zu .n { color: var(--text-2); }
   .kachel.kg-daten { background: linear-gradient(145deg, #6aa8ff, #2f6fe0); }
-  .liste.nachrichten .name, .liste.nachrichten .name small, #st-liste .name small, #st-fsa .name, #st-fsa .name small, #zz-liste .name small { white-space: normal; }
+  .liste.nachrichten .name, .liste.nachrichten .name small, #st-liste .name small, #zz-liste .name small { white-space: normal; }
+  .st-pruef { margin-top: 10px; }
+  .st-pruef div { display: flex; gap: 8px; align-items: baseline; font-size: 14px; padding: 3px 0; }
+  .st-pruef div b { flex-shrink: 0; width: 16px; text-align: center; }
+  .st-pruef small { color: var(--text-2); }
+  .st-konten li.st-gruppe { min-height: 0; padding: 14px 18px 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-2); }
+  .st-konten li.st-gruppe::before, .st-konten li.st-gruppe + li::before { display: none; }
+  .st-konten .st-ertrag { width: 80px; text-align: right; font-weight: 600; font-size: 15px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  .st-konten .st-auftrag { width: 86px; text-align: right; font-size: 14px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  .st-konten .st-auftrag small { display: block; font-size: 12px; }
+  .st-konten .offen, .st-pruef .offen { color: #c77700; }
+  .st-konten li { gap: 8px; }
+  .st-konten .name { white-space: normal; font-size: 15px; }
+  .st-konten li.st-kopf { min-height: 0; padding: 8px 18px 0; font-size: 12px; color: var(--text-2); }
+  .st-konten li.st-kopf span:first-child { flex: 1; }
+  .st-konten li.st-kopf span { font-weight: 500; font-size: 12px; }
+  .st-konten li.st-unter { padding: 9px 18px 9px 34px; min-height: 0; background: var(--flaeche-2); }
+  .st-konten li.st-unter .name { font-size: 14px; }
+  .st-konten li.st-unter .wert { font-size: 14px; }
   #hb-angaben li { flex-wrap: wrap; }
   #hb-angaben .name { flex: 1 1 100%; }
   #hb-angaben .wert { text-align: left; white-space: normal; }
@@ -849,6 +867,7 @@
 
     <div class="karte entw-karte">
       <!-- Gewinn für die gewählte Auswahl; Tipp öffnet die Gewinn-Seite -->
+      <div class="chips" id="entw-art" style="margin: -2px 0 8px"><button class="chip" data-entw-art="euro">Gewinn €</button><button class="chip" data-entw-art="prozent">Wertentwicklung %</button></div>
       <div class="zeile-wert tippbar" data-aktion="gv-details" role="button" tabindex="0">
         <div>
           <div class="etikett"><span id="gv-titel">Gewinn seit Eröffnung</span> <svg class="chevron"><use href="#i-weiter"/></svg></div>
@@ -1337,12 +1356,10 @@
       <div id="st-summe" class="betrag"></div>
       <div class="rt-zielbalken" id="st-balken"><i></i></div>
       <div class="unter" id="st-unter"></div>
+      <div class="st-pruef" id="st-pruef"></div>
     </div>
-    <div class="abschnitt">Erträge</div>
-    <div class="karte liste-karte"><ul class="liste" id="st-liste"></ul></div>
-    <div class="abschnitt">Freistellungsaufträge</div>
-    <p class="unter" style="margin: -2px 18px 12px">Sagt der Bank, bis zu welchem Betrag sie keine Steuer abzieht. Fehlt er oder ist er zu klein, zieht sie 26,4 % ab – zurück gibt es das erst mit der Steuererklärung. Tippe auf eine Bank, um deinen Auftrag einzutragen.</p>
-    <div class="karte liste-karte"><ul class="liste" id="st-fsa"></ul></div>
+    <div class="karte liste-karte"><ul class="liste st-konten" id="st-liste"></ul></div>
+    <p class="unter" style="margin: -4px 18px 12px; font-size: 13px">Antippen zeigt, woraus die Erträge bestehen, und dort trägst du Beträge und Freistellungsaufträge ein. Fragezeichen = Angabe fehlt noch.</p>
     <div class="knoepfe" style="margin: 0 0 6px"><button class="knopf zweit breit" data-aktion="fsa-geprueft">Stimmt mit dem Online-Banking überein</button></div>
     <p class="unter" id="st-fsa-geprueft" style="margin: 0 18px 12px; text-align: center"></p>
     <p class="fuss" id="st-fuss"></p>
@@ -1612,7 +1629,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-16.1217'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-17.1551'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -2797,7 +2814,7 @@ function vermoegensVerlauf(start = stichtag('jahr'), bis = null, ohneEinzahlunge
     // so endet die Linie „ohne Einzahlungen“ beim selben Gewinn wie die Überschrift (Wert − investiert).
     const erster = ersterKauf(p, k);
     const rest = erster && start < erster ? aktuellerBestand(p, k).inv - kaeufe.reduce((s, c) => s + (c.betrag > 0 ? c.betrag : 0), 0) : 0;
-    pos.push({ k, reihe, kaeufe, stueckStart, erster, rest: Math.abs(rest) >= 0.01 ? rest : 0, ik: 0, ir: 0, dazu: 0, eingezahlt: 0 });
+    pos.push({ k, reihe, kaeufe, stueckStart, erster, rest: Math.abs(rest) >= 0.01 ? rest : 0, ik: 0, ir: 0, dazu: 0, eingezahlt: 0, fluss: 0, flussMarkt: 0, stkHeute: 0, gezaehlt: false });
     const letztes = reihe[reihe.length - 1][0];
     if (letztes > ende) ende = letztes;
     // Käufe nach dem letzten Schlusskurs (z. B. Sparrate heute): Linie bis dahin, sonst fehlen sie am Ende
@@ -2811,6 +2828,7 @@ function vermoegensVerlauf(start = stichtag('jahr'), bis = null, ohneEinzahlunge
 
   // Tag für Tag mit Zeigern durch Käufe und Kurse (statt jedes Mal neu zu suchen)
   let einzahlungen = 0;
+  const roh = [], fluss = [], flussMarkt = [];
   const depot = tage.map((t) => {
     let summe = 0;
     for (const x of pos) {
@@ -2818,21 +2836,32 @@ function vermoegensVerlauf(start = stichtag('jahr'), bis = null, ohneEinzahlunge
         const c = x.kaeufe[x.ik++];
         x.dazu += c.stueck;
         x.eingezahlt += c.betrag > 0 ? c.betrag : 0;
+        x.fluss += c.betrag || 0; // auch Verkäufe (negativ); Gebühren in Stück haben Betrag 0
+        if (c.betrag) x.stkHeute += c.stueck; // Kauf/Verkauf (Gebühren in Stück zählen als Kosten, nicht als Geldfluss)
       }
       while (x.ir < x.reihe.length && x.reihe[x.ir][0] <= t) x.ir++;
       if (x.erster && t < x.erster) continue;
-      if (x.rest) { x.eingezahlt += x.rest; x.rest = 0; }
+      if (x.rest) { x.eingezahlt += x.rest; x.fluss += x.rest; x.rest = 0; }
       // ab dem Kursdatum der aktuelle Kurs, damit das Chart-Ende zur Kachel passt
       const kurs = x.k.datum && t >= x.k.datum ? x.k.eur : (x.ir > 0 ? x.reihe[x.ir - 1][1] : null);
       if (kurs == null) continue;
-      summe += Math.max(0, x.stueckStart + x.dazu) * kurs;
+      const stk = Math.max(0, x.stueckStart + x.dazu);
+      // Geldfluss zum Börsenwert am Tag: was neu ins Depot kam, zählt nicht als Wertentwicklung – auch Gratisaktien,
+      // Altbestand ohne Kaufeintrag und Ausgabeaufschläge nicht (wie die Wertentwicklung von Fonds gerechnet wird)
+      x.flussMarkt += (x.gezaehlt ? x.stkHeute : stk) * kurs;
+      x.gezaehlt = true;
+      x.stkHeute = 0;
+      summe += stk * kurs;
     }
     const neu = pos.reduce((s, x) => s + x.eingezahlt, 0);
     einzahlungen = neu;
+    roh.push([t, summe]);
+    fluss.push(pos.reduce((s, x) => s + x.fluss, 0));
+    flussMarkt.push(pos.reduce((s, x) => s + x.flussMarkt, 0));
     return [t, ohneEinzahlungen ? summe - neu : summe];
   });
 
-  return { depot, einzahlungen };
+  return { depot, einzahlungen, roh, fluss, flussMarkt };
 }
 
 // ---------- Charts ----------
@@ -5215,17 +5244,30 @@ let detailPosId = null;
 // ---------- Anzeige ----------
 
 // Tops & Lows folgen der Auswahl oben (Vortag, WTD, MTD, Seit Eröffnung, Jahre) und dem Positionsfilter
-function topsEintraege() {
+function topsEintraege(art = 'alt') {
   return gefiltert(() => {
-    if (entwicklungZeitraum === 'vortag') return bewertung().zeilen.slice().sort((x, y) => y.aend - x.aend);
-    return entwAuswertung().zeilen
-      .map((z) => ({ id: z.id, name: z.name, euro: z.gewinn, aend: z.basis ? (z.gewinn / z.basis) * 100 : 0 }))
-      .sort((x, y) => y.aend - x.aend);
+    if (entwicklungZeitraum === 'vortag') return bewertung().zeilen.slice().sort((x, y) => (art === 'euro' ? y.euro - x.euro : y.aend - x.aend));
+    const zeilen = entwAuswertung().zeilen
+      .map((z) => ({ id: z.id, name: z.name, euro: z.gewinn, aend: z.basis ? (z.gewinn / z.basis) * 100 : 0 }));
+    if (art === 'euro') return zeilen.sort((x, y) => y.euro - x.euro);
+    if (art === 'prozent' && entwSpanne) {
+      // Wertentwicklung je Position: Verlauf nur mit dieser Position
+      const auswahl = posAuswahl;
+      try {
+        for (const z of zeilen) {
+          posAuswahl = [z.id];
+          const we = wertentwicklung(vermoegensVerlauf(entwSpanne.start, entwSpanne.bis, true));
+          z.aend = we ? we.prozent : null;
+        }
+      } finally { posAuswahl = auswahl; }
+      return zeilen.filter((z) => z.aend != null).sort((x, y) => y.aend - x.aend);
+    }
+    return zeilen.sort((x, y) => y.aend - x.aend);
   });
 }
 
 function topsZeichnen() {
-  const sortiert = topsEintraege();
+  const sortiert = topsEintraege(entwArt);
   const zeitraum = ZEITRAEUME_ENTW[entwicklungZeitraum] || entwJahre().join(', ').replace(/, (?=d+$)/, ' & ');
   document.getElementById('tops-zeitraum').textContent = ` · ${zeitraum}`;
   // Kurzfassung auf der Depot-Seite: Bester und Schwächster – ein Tipp auf die Karte öffnet die Rangliste (Gewinn-Seite)
@@ -5233,8 +5275,10 @@ function topsZeichnen() {
   kurz.innerHTML = '';
   for (const e of sortiert.length > 1 ? [sortiert[0], sortiert[sortiert.length - 1]] : sortiert) {
     const li = document.createElement('li');
-    li.innerHTML = `<span class="name"></span>
-      <span class="rang-wert"><span class="pill ${klasse(e.aend)}">${pfeil(e.aend)}${pct(e.aend)}</span><small class="${klasse(e.euro)}">${mitVorzeichen(e.euro)}</small></span>`;
+    // Gewinn €: Betrag vorn; Wertentwicklung %: nur die Prozent
+    li.innerHTML = entwArt === 'prozent'
+      ? `<span class="name"></span><span class="rang-wert"><span class="pill ${klasse(e.aend)}">${pfeil(e.aend)}${pct(e.aend)}</span></span>`
+      : `<span class="name"></span><span class="rang-wert"><span class="pill ${klasse(e.euro)}">${pfeil(e.euro)}${mitVorzeichen(e.euro)}</span></span>`;
     li.querySelector('.name').textContent = e.name;
     kurz.appendChild(li);
   }
@@ -5245,6 +5289,28 @@ function topsZeichnen() {
 let entwicklungZeitraum = 'vortag'; // Vorgabe bei jedem Start: Veränderung zum Vortag
 // gewählte Jahre (Mehrfachauswahl), z. B. „2021,2022“ – sonst ein einzelner Zeitraum (gesamt, wtd, mtd)
 const entwJahre = () => (/^\d{4}(,\d{4})*$/.test(entwicklungZeitraum) ? entwicklungZeitraum.split(',').map(Number).sort((a, b) => a - b) : []);
+
+// Gewinn € oder Wertentwicklung % (Depot-Karte und Tops & Lows auf der Depot-Seite); bleibt gespeichert
+let entwArt = localStorage.getItem('depot-entw-art') === 'prozent' ? 'prozent' : 'euro';
+let entwSpanne = null; // { start, bis } der zuletzt gezeichneten Auswahl – für Tops & Lows in %
+
+// Wertentwicklung wie bei Fonds („zeitgewichtet“): jeden Tag die Veränderung ohne das Geld, das an dem Tag dazukam,
+// und die Tage miteinander verkettet. Zeigt, wie sich 100 € vom Start entwickelt hätten – Einzahlungen springen nicht mit.
+// v = vermoegensVerlauf(…) → { punkte: [[Tag, % seit Start]], prozent, proJahr (nur ab einem Jahr), ab }
+function wertentwicklung(v, markt = true) {
+  if (!v || !v.roh || v.roh.length < 2) return null;
+  const fl = markt && v.flussMarkt ? v.flussMarkt : v.fluss;
+  let index = 1, vorher = null, ab = null;
+  const punkte = v.roh.map(([t, wert], i) => {
+    const neu = fl[i] - (i ? fl[i - 1] : 0); // was an diesem Tag dazukam (zum Schlusskurs)
+    if (vorher != null && vorher >= 1 && wert - neu > 0) { index *= (wert - neu) / vorher; if (!ab) ab = v.roh[i - 1][0]; }
+    vorher = wert;
+    return [t, (index - 1) * 100];
+  });
+  const ende = v.roh[v.roh.length - 1][0];
+  const tage = ab ? (new Date(ende) - new Date(ab)) / 864e5 : 0;
+  return { punkte, prozent: (index - 1) * 100, proJahr: tage >= 400 ? (Math.pow(index, 365.25 / tage) - 1) * 100 : null, ab };
+}
 
 // ---------- Auswahl „Entwicklung“ – gilt für die Depot-Seite und die Gewinn-Seite ----------
 const ZEITRAEUME_ENTW = { vortag: 'Vortag', wtd: 'WTD', mtd: 'MTD', gesamt: 'Seit Eröffnung' }; // kurz → lang
@@ -5318,20 +5384,34 @@ function entwAuswertung() {
 }
 
 // Gewinn für die Auswahl der Entwicklung (Depot-Seite)
-function entwicklungGewinn() {
+function entwicklungGewinn(we = null) {
   const a = entwAuswertung();
-  const gv = a.gewinn, basis = a.basis, titel = a.titel;
-  document.getElementById('gv-titel').textContent = titel;
-  const el = document.getElementById('tag-eur');
-  el.className = 'wert-gross ' + klasse(gv);
-  el.innerHTML = betragHTML(gv, true);
-  setzePill(document.getElementById('tag-pct'), gv, pct(basis ? (gv / basis) * 100 : 0));
+  const el = document.getElementById('tag-eur'), pill = document.getElementById('tag-pct');
+  for (const b of document.querySelectorAll('[data-entw-art]')) b.classList.toggle('aktiv', b.dataset.entwArt === entwArt);
+  if (entwArt === 'prozent') {
+    const t = a.titel.replace(/^Gewinn\s*/, '');
+    document.getElementById('gv-titel').textContent = t.charAt(0).toUpperCase() + t.slice(1);
+    const p = we ? we.prozent : 0;
+    el.className = 'wert-gross ' + klasse(p);
+    el.textContent = we ? pct(p) : '–';
+    // pro Jahr erst bei mehr als einem Jahr: darunter irreführend, bei genau einem Jahr dieselbe Zahl
+    pill.hidden = !(we && we.proJahr != null);
+    if (!pill.hidden) setzePill(pill, we.proJahr, `≈ ${pct(we.proJahr).replace(/(,\d)\d/, '$1')} pro Jahr`);
+    return;
+  }
+  document.getElementById('gv-titel').textContent = a.titel;
+  el.className = 'wert-gross ' + klasse(a.gewinn);
+  el.innerHTML = betragHTML(a.gewinn, true);
+  pill.hidden = true; // Prozent auf alle Einzahlungen vermischt alte und neue Einzahlungen – dafür gibt es „Wertentwicklung %“
 }
 
 function entwicklungAnzeigen() {
   document.getElementById('entw-pos').textContent = `${posAuswahlText()} ▾`;
+  const hoeheVorher = document.querySelector('.tops-karte').getBoundingClientRect().height;
   gefiltert(entwicklungZeichnen);
   if (kurse) topsZeichnen(); // Tops & Lows wechseln mit der Auswahl
+  // Tops & Lows jetzt höher (z. B. vorher leer)? Dann den Graph neu einpassen, sonst ließe sich die Seite scrollen
+  if (kurse && document.querySelector('.tops-karte').getBoundingClientRect().height > hoeheVorher + 1) gefiltert(entwicklungZeichnen);
 }
 
 function entwicklungZeichnen() {
@@ -5403,12 +5483,14 @@ function entwicklungZeichnen() {
   // den Wert mit Einzahlungen zeigt die Karte darüber)
   const bereinigt = true;
   let verlauf = vermoegensVerlauf(start, bis, bereinigt);
+  entwSpanne = { start, bis };
   if (entwicklungZeitraum === 'vortag') {
     // Vortag: genau die beiden Werte, aus denen der Gewinn entsteht – je Position letzter Schlusskurs gegen den davor
     // (Aktien am Wochenende Fr gegen Do, Bitcoin heute gegen gestern). Ein Kalender-Verlauf würde sonst etwas anderes zeigen.
     const b = bewertung();
     const gestern = new Date(h); gestern.setDate(gestern.getDate() - 1);
-    verlauf = { depot: [[isoDatum(gestern), b.vorherWert], [isoDatum(h), b.vorherWert + b.tagAend]], einzahlungen: 0 };
+    const punkte = [[isoDatum(gestern), b.vorherWert], [isoDatum(h), b.vorherWert + b.tagAend]];
+    verlauf = { depot: punkte, roh: punkte, fluss: [0, 0], einzahlungen: 0 };
     achseX = (t, i) => (i === 0 ? 'Vortag' : 'aktuell');
   }
   if (verlauf && entwicklungZeitraum === 'mtd') {
@@ -5419,10 +5501,13 @@ function entwicklungZeichnen() {
   if (verlauf && verlauf.depot.length < 2) {
     chartEl.innerHTML = '<p class="unter">Diese Woche gibt es noch keinen neuen Schlusskurs.</p>';
   } else if (verlauf) {
-    const fallend = entwAuswertung().gewinn < 0;
-    const zeichnen = (hoeheFix) => linienChart(chartEl, [{ name: 'Vermögen', punkte: verlauf.depot }], {
+    const we = entwArt === 'prozent' ? wertentwicklung(verlauf) : null;
+    if (we) entwicklungGewinn(we);
+    const fallend = we ? we.prozent < 0 : entwAuswertung().gewinn < 0;
+    const zeichnen = (hoeheFix) => linienChart(chartEl, [{ name: we ? 'Wertentwicklung' : 'Vermögen', punkte: we ? we.punkte : verlauf.depot }], {
       gruen: !fallend, rot: fallend, hoeheFix, enden: true,
-      format: (v) => geld(v),
+      format: (v) => (we ? pct(v) : geld(v)),
+      ...(we ? { formatKurz: (v) => `${zahl(v, Math.abs(v) < 10 && v % 1 ? 1 : 0)} %` } : {}),
       // kurze Zeiträume schwanken wenig: dort auf ganze Euro, sonst auf 100 € gerundet
       achseX,
     });
@@ -5439,7 +5524,7 @@ function entwicklungZeichnen() {
     chartEl.innerHTML = '<p class="unter">Für diesen Zeitraum fehlen noch Kursdaten.</p>';
   }
   hinweis.textContent = [
-    bereinigt && verlauf && verlauf.einzahlungen >= 0.5 ? (entwicklungZeitraum === 'gesamt' ? '' : `Ohne ${geld(verlauf.einzahlungen)} Einzahlungen im Zeitraum – so zeigt die Linie nur die Kursentwicklung.`) : '',
+    entwArt === 'prozent' ? '' : bereinigt && verlauf && verlauf.einzahlungen >= 0.5 ? (entwicklungZeitraum === 'gesamt' ? '' : `Ohne ${geld(verlauf.einzahlungen)} Einzahlungen im Zeitraum – so zeigt die Linie nur die Kursentwicklung.`) : '',
     vollstaendig ? '' : `Kurse ab ${deDatum(ersterVollerTag)} – ältere Jahre folgen, sobald die Kurshistorie importiert ist.`,
   ].filter(Boolean).join(' ');
 }
@@ -6213,12 +6298,52 @@ function steuerPosten(jahr) {
     if (v.betrag != null && v.betrag < 0.005 && !bestaetigt[`vap:${p.id}`]) continue;
     posten.push({ schluessel: `vap:${p.id}`, name: p.name, art: `Vorabpauschale für ${jahr - 1} · 30 % steuerfrei`, schaetzung: v.betrag, hinweis: v.grund, anteil: 0.7 });
   }
+  // Gewinne aus Verkäufen (selbst eingetragen, steuerpflichtiger Betrag laut Verkaufsabrechnung): daten.steuer[jahr]['verkauf:<Depot>']
+  for (const s of Object.keys(bestaetigt)) {
+    if (s.startsWith('verkauf:')) posten.push({ schluessel: s, name: 'Gewinn aus Verkäufen', art: 'steuerpflichtig laut Verkaufsabrechnung', schaetzung: null, anteil: 1, manuell: true });
+  }
+  // Konten, die die App nicht selbst rechnet (z. B. Girokonten): Erträge selbst eingetragen
+  for (const k of (daten.haushalt && daten.haushalt.konten) || []) {
+    if (!k.quelle && (!k.seit || k.seit <= jahr)) posten.push({ schluessel: `konto:${k.id}`, name: 'Zinsen und Erträge', konto: k.name, art: 'aus dem Online-Banking: Freistellungsauftrag → genutzt', schaetzung: null, anteil: 1, manuell: true });
+  }
   for (const x of posten) {
     const b = bestaetigt[x.schluessel];
-    x.bestaetigt = b ? b.betrag : null;
     x.betrag = b ? b.betrag : x.schaetzung;
+    // selbst eingetragen: endgültig erst, wenn nach Jahresende eingetragen (Jahressteuerbescheinigung) – vorher Zwischenstand
+    x.bestaetigt = b && !(x.manuell && (b.geschaetzt || b.datum <= jahrEnde)) ? b.betrag : null;
+    if (x.manuell && b && x.bestaetigt == null) x.stand = b.geschaetzt ? 'geschätzt' : `Stand ${new Date(b.datum + 'T00:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}`;
   }
   return posten;
+}
+
+// Konten des Haushalts für die Übersicht (daten.haushalt.konten – Namen stehen nur in den eigenen Daten):
+// { id, gruppe: 'giro'|'tg'|'depot', name, quelle?: 'tg:<id>'|'depot:<Depot>', fsaMit?: id, ohneAbzug?: true, seit?: Jahr }
+// Mit Quelle rechnet die App selbst, ohne Quelle trägst du die Erträge ein. Was in der Liste fehlt, hängt die App an.
+const ST_GRUPPEN = { giro: 'Girokonto', tg: 'Tagesgeld', depot: 'Depots' };
+function haushaltKonten(jahr) {
+  const liste = ((daten.haushalt && daten.haushalt.konten) || []).filter((k) => !k.seit || k.seit <= jahr).map((k) => ({ ...k }));
+  const da = new Set(liste.map((k) => k.quelle).filter(Boolean));
+  for (const k of tgKonten()) {
+    if (!da.has(`tg:${k.id}`) && (!k.geschlossen || String(k.geschlossen) >= `${jahr}-01-01`)) liste.push({ id: `tg:${k.id}`, gruppe: 'tg', name: k.bank, quelle: `tg:${k.id}` });
+  }
+  for (const d of new Set(daten.positionen.filter((p) => anlageart(p) !== 'Krypto').map((p) => p.depot))) {
+    if (!da.has(`depot:${d}`)) liste.push({ id: `depot:${d}`, gruppe: 'depot', name: d, quelle: `depot:${d}` });
+  }
+  return liste;
+}
+// Wo der Freistellungsauftrag eines Kontos steht (Schlüssel in daten.freistellung)
+function kontoStelle(k) {
+  if (k.quelle && k.quelle.startsWith('tg:')) { const t = tgKonten().find((y) => `tg:${y.id}` === k.quelle); return t ? `bank:${t.bank}` : null; }
+  return k.quelle || `konto:${k.fsaMit || k.id}`;
+}
+// Gehört ein Posten zu diesem Konto?
+function postenGehoertZu(x, k) {
+  const [art, id] = [x.schluessel.slice(0, x.schluessel.indexOf(':')), x.schluessel.slice(x.schluessel.indexOf(':') + 1)];
+  if (art === 'konto') return !k.quelle && k.id === id;
+  if (art === 'tg') return k.quelle === `tg:${id}`;
+  if (art === 'verkauf') return k.quelle === `depot:${id}`;
+  const p = daten.positionen.find((y) => y.id === id);
+  return !!p && k.quelle === `depot:${p.depot}`;
 }
 
 function steuerUebersicht(jahr) {
@@ -6243,10 +6368,19 @@ function freistellungStellen(jahr, mitPlan = true) {
   for (const p of daten.positionen) if (anlageart(p) !== 'Krypto') stelle(`depot:${p.depot}`, p.depot);
   const bankVon = (k) => { const s = stelle(`bank:${k.bank}`, k.bank); if (!k.steuer) s.abzug = false; return s; }; // 0 oder leer = ohne Steuerabzug (wie bei den Erträgen)
   for (const k of tgAktiv()) bankVon(k);
+  // selbst eingetragene Konten: eigener Auftrag oder gemeinsam mit einem anderen Konto (fsaMit)
+  const konten = haushaltKonten(jahr).filter((k) => !k.quelle);
+  for (const k of konten) {
+    const s = stelle(kontoStelle(k), ((k.fsaMit && konten.find((y) => y.id === k.fsaMit)) || k).name);
+    if (k.ohneAbzug) s.abzug = false;
+  }
   for (const x of steuerPosten(jahr)) {
-    const [art, id] = x.schluessel.split(':');
+    const i = x.schluessel.indexOf(':');
+    const art = x.schluessel.slice(0, i), id = x.schluessel.slice(i + 1);
     let s = null;
     if (art === 'tg') { const k = tgKonten().find((y) => y.id === id); if (k) s = bankVon(k); }
+    else if (art === 'konto') { const k = konten.find((y) => y.id === id); if (k) s = stellen.get(kontoStelle(k)); }
+    else if (art === 'verkauf') s = stelle(`depot:${id}`, id);
     else { const p = daten.positionen.find((y) => y.id === id); if (p) s = stelle(`depot:${p.depot}`, p.depot); }
     if (s) s.bedarf += (x.betrag || 0) * x.anteil;
   }
@@ -6260,40 +6394,109 @@ function freistellungStellen(jahr, mitPlan = true) {
   return [...stellen.values()].sort((a, b) => b.abzug - a.abzug || b.bedarf - a.bedarf);
 }
 
-function freistellungZeichnen(jahr, freibetrag) {
-  const ul = document.getElementById('st-fsa');
-  ul.innerHTML = '';
-  const stellen = freistellungStellen(jahr);
-  for (const s of stellen) {
-    const li = document.createElement('li');
-    const fehlt = s.abzug ? Math.max(0, s.bedarf - s.beantragt) : 0;
-    li.className = 'tippbar';
-    li.dataset.freistellung = s.id;
-    li.innerHTML = `<span class="name"><span class="n"></span><small></small></span><span class="wert"></span>`;
-    li.querySelector('.n').textContent = s.name;
-    li.querySelector('small').textContent = !s.abzug
-      ? `zieht keine Steuer ab – kein Auftrag nötig · ≈ ${geldRund(s.bedarf)} zählen erst in der Steuererklärung`
-      : `braucht ≈ ${geldRund(s.bedarf)}${s.plan ? ` (davon ${geldRund(s.plan)} Freibetrag-Plan)` : ''} · beantragt ${geld(s.beantragt)}`;
-    li.querySelector('.wert').innerHTML = !s.abzug ? '<small>–</small>'
-      : fehlt >= 1 ? `${geld(s.beantragt)}<small class="neg">${geldRund(fehlt)} zu wenig</small>`
-        : `${geld(s.beantragt)}<small class="pos">✓ reicht</small>`;
-    ul.appendChild(li);
+// Übersicht: je Konto des Haushalts die Erträge des Jahres und der Freistellungsauftrag – gruppiert nach Girokonto,
+// Tagesgeld, Depots. Oben zwei Prüfungen: 1. alle Erträge zusammen unter dem Sparerpauschbetrag, 2. jedes Konto mit
+// Steuerabzug hat einen Auftrag, der für die Erträge dort reicht. Antippen klappt die Einzelheiten auf.
+let stOffen = null;
+const geldGanz = (n) => (istPrivat() ? '•••• €' : eurGanz.format(Math.round(n)));
+
+function kontenZeilen(jahr, u) {
+  const stellen = new Map(freistellungStellen(jahr, false).map((s) => [s.id, s]));
+  const zeilen = haushaltKonten(jahr).map((k) => {
+    const posten = u.posten.filter((x) => postenGehoertZu(x, k));
+    const bekannt = posten.filter((x) => x.betrag != null);
+    const ertrag = bekannt.length ? bekannt.reduce((s, x) => s + x.betrag * x.anteil, 0) : posten.length ? null : 0;
+    return { k, posten, ertrag, luecke: posten.some((x) => x.betrag == null), stelle: stellen.get(kontoStelle(k)) || null };
+  });
+  for (const z of zeilen) {
+    const s = z.stelle;
+    z.geteilt = s ? zeilen.filter((y) => y.stelle === s) : [];
+    if (!s || !s.abzug) z.auftrag = 'ohne';
+    else if (!(daten.freistellung && s.id in daten.freistellung)) z.auftrag = 'unbekannt';
+    else if (s.bedarf - s.beantragt >= 1) z.auftrag = 'knapp';
+    else z.auftrag = z.geteilt.some((y) => y.luecke) ? 'ok?' : 'ok';
   }
-  const mitAbzug = stellen.filter((s) => s.abzug);
-  const beantragt = mitAbzug.reduce((s, x) => s + x.beantragt, 0);
-  const braucht = mitAbzug.reduce((s, x) => s + x.bedarf, 0);
-  const li = document.createElement('li');
-  li.innerHTML = `<span class="name"><span class="n">Zusammen beantragt</span><small></small></span><span class="wert"></span>`;
-  li.querySelector('small').textContent = `Banken mit Steuerabzug brauchen ≈ ${geldRund(braucht)} · erlaubt sind höchstens ${geld(freibetrag)}`;
-  li.querySelector('.wert').innerHTML = beantragt > freibetrag + 0.005
-    ? `${geld(beantragt)}<small class="neg">mehr als erlaubt</small>` : `${geld(beantragt)}<small>von ${geld(freibetrag)}</small>`;
-  ul.appendChild(li);
+  return zeilen;
+}
+
+function kontenZeichnen(jahr, u) {
+  const zeilen = kontenZeilen(jahr, u);
+  const namen = (liste) => liste.map((z) => z.k.name).join(', ');
+  // Prüfungen oben
+  const fehlen = zeilen.filter((z) => z.luecke).length;
+  const frei = u.freibetrag - u.pflichtig;
+  const knapp = zeilen.filter((z) => z.auftrag === 'knapp'), unbekannt = zeilen.filter((z) => z.auftrag === 'unbekannt');
+  const pruef = [
+    frei >= 0
+      ? `<div><b class="pos">✓</b><span>Unter ${geldGanz(u.freibetrag)} – noch ${geldGanz(frei)} frei${fehlen ? ` <small>(${fehlen} ${fehlen === 1 ? 'Konto fehlt' : 'Konten fehlen'} noch)</small>` : ''}</span></div>`
+      : `<div><b class="neg">!</b><span>${geldGanz(-frei)} über ${geldGanz(u.freibetrag)} – ≈ ${geld(u.steuer)} Steuer</span></div>`,
+    knapp.length
+      ? `<div><b class="neg">!</b><span>Freistellungsauftrag zu knapp bei ${namen(knapp)} – dort zieht die Bank Steuer ab</span></div>`
+      : unbekannt.length
+        ? `<div><b class="offen">?</b><span>Freistellungsauftrag noch nicht eingetragen: ${namen(unbekannt)}</span></div>`
+        : `<div><b class="pos">✓</b><span>Jedes Konto hat einen Freistellungsauftrag, der reicht${zeilen.some((z) => z.auftrag === 'ok?') ? ' <small>(soweit die Erträge bekannt sind)</small>' : ''}</span></div>`,
+  ];
+  const pruefEl = document.getElementById('st-pruef');
+  pruefEl.innerHTML = pruef.join('');
+
+  const ul = document.getElementById('st-liste');
+  ul.innerHTML = '';
+  if (!zeilen.length) { ul.innerHTML = '<li><span class="name unter">Keine Konten für dieses Jahr.</span></li>'; return; }
+  const neu = (html, klasse) => { const li = document.createElement('li'); if (klasse) li.className = klasse; li.innerHTML = html; ul.appendChild(li); return li; };
+  neu('<span></span><span class="st-ertrag">Erträge</span><span class="st-auftrag">Auftrag</span><span style="width: 9px"></span>', 'st-kopf');
+  const sterne = new Map(); // gemeinsamer Auftrag mehrerer Konten → Fußnote mit *
+  for (const z of zeilen) if (z.geteilt.length > 1 && !sterne.has(z.stelle.id)) sterne.set(z.stelle.id, { zeichen: '*'.repeat(sterne.size + 1), stelle: z.stelle, namen: namen(z.geteilt) });
+  for (const [g, titel] of Object.entries(ST_GRUPPEN)) {
+    const gz = zeilen.filter((z) => (ST_GRUPPEN[z.k.gruppe] ? z.k.gruppe : 'depot') === g);
+    if (!gz.length) continue;
+    neu(titel.toUpperCase(), 'st-gruppe');
+    for (const z of gz) {
+      const stern = z.geteilt.length > 1 ? sterne.get(z.stelle.id).zeichen : '';
+      const auftrag = {
+        ohne: '<span>kein Abzug <span class="pos">✓</span></span>',
+        unbekannt: '<span class="offen">?</span>',
+        knapp: `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}<small class="neg">zu knapp</small>`,
+        'ok?': `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}`,
+        ok: `${geldGanz(z.stelle && z.stelle.beantragt)}${stern} <span class="pos">✓</span>`,
+      }[z.auftrag];
+      const li = neu(`<span class="name"><span class="n"></span></span><span class="st-ertrag">${z.ertrag == null ? '<span class="offen">?</span>' : geld(z.ertrag)}</span><span class="st-auftrag">${auftrag}</span>`, 'tippbar');
+      li.dataset.stKonto = z.k.id;
+      li.querySelector('.n').textContent = z.k.name;
+      if (stOffen === z.k.id) kontoDetails(z, neu);
+    }
+  }
+  for (const s of sterne.values()) neu(`<span class="name unter" style="font-size: 13px; white-space: normal">${s.zeichen} ein gemeinsamer Freistellungsauftrag für ${s.namen.replace(/[<>&]/g, '')}</span>`);
+}
+
+// Aufgeklappt: die einzelnen Erträge (antippen = eintragen/bestätigen), der Freistellungsauftrag, bei Depots „Verkauf eintragen“
+function kontoDetails(z, neu) {
+  for (const x of z.posten) {
+    const status = x.bestaetigt != null ? '<small class="pos">✓ bestätigt</small>'
+      : x.betrag == null ? '<small class="offen">eintragen</small>' : `<small>${x.stand || 'geschätzt'}</small>`;
+    const li = neu(`<span class="name"><span class="n"></span><small></small></span><span class="wert">${x.betrag != null ? geld(x.betrag) : '–'}${status}</span>`, 'tippbar st-unter');
+    li.dataset.steuerPosten = x.schluessel;
+    li.querySelector('.n').textContent = x.name;
+    li.querySelector('small').textContent = x.hinweis ? `${x.art} · ${x.hinweis}` : x.art;
+  }
+  if (z.k.quelle && z.k.quelle.startsWith('depot:') && !z.posten.some((x) => x.schluessel.startsWith('verkauf:'))) {
+    const li = neu('<span class="name"><span class="n">Gewinn aus Verkauf eintragen</span><small>steht auf der Verkaufsabrechnung</small></span><span class="wert"><small class="offen">eintragen</small></span>', 'tippbar st-unter');
+    li.dataset.steuerPosten = `verkauf:${z.k.quelle.slice(6)}`;
+  }
+  if (!z.posten.length && !(z.k.quelle && z.k.quelle.startsWith('depot:'))) neu('<span class="name"><small>Keine Erträge in diesem Jahr.</small></span>', 'st-unter');
+  const s = z.stelle;
+  if (!s) return;
+  const andere = z.geteilt.filter((y) => y !== z).map((y) => y.k.name).join(', ');
+  const li = neu('<span class="name"><span class="n">Freistellungsauftrag</span><small></small></span><span class="wert"></span>', 'tippbar st-unter');
+  li.dataset.freistellung = s.id;
+  li.querySelector('small').textContent = !s.abzug ? 'zieht keine deutsche Steuer ab – kein Auftrag nötig'
+    : `${andere ? `gilt zusammen mit ${andere} · ` : ''}dort fallen ≈ ${geldGanz(s.bedarf)} an`;
+  li.querySelector('.wert').innerHTML = !s.abzug ? '<small>–</small>' : z.auftrag === 'unbekannt' ? '<small class="offen">eintragen</small>' : geldGanz(s.beantragt);
 }
 
 function freistellungErfassen(id) {
-  const s = freistellungStellen(steuerAnsichtJahr || heute().getFullYear()).find((x) => x.id === id);
+  const s = freistellungStellen(steuerAnsichtJahr || heute().getFullYear(), false).find((x) => x.id === id);
   if (!s) return;
-  const text = prompt(`Freistellungsauftrag bei ${s.name} (€)\n\n${s.abzug ? '' : `Laut deinen Angaben zieht ${s.name} keine Steuer ab (Bank ohne deutsche Niederlassung) – dann brauchst du dort keinen Auftrag. Gibt es doch einen, trag ihn hier ein.\n\n`}So viel Ertrag im Jahr bleibt dort ohne Steuerabzug. Steht im Online-Banking der Bank, meist unter „Steuern“ oder „Freistellungsauftrag“.\n\nDort fällt dieses Jahr ≈ ${geldRund(s.bedarf)} an. Alle Aufträge zusammen: höchstens 2.000 €.\nLeer lassen = kein Auftrag.`,
+  const text = prompt(`Freistellungsauftrag bei ${s.name} (€)\n\n${s.abzug ? '' : `Laut deinen Angaben zieht ${s.name} keine Steuer ab (Bank ohne deutsche Niederlassung) – dann brauchst du dort keinen Auftrag. Gibt es doch einen, trag ihn hier ein.\n\n`}So viel Ertrag im Jahr bleibt dort ohne Steuerabzug. Steht im Online-Banking der Bank, meist unter „Steuern“ oder „Freistellungsauftrag“.\n\nDort fallen dieses Jahr ≈ ${geldGanz(s.bedarf)} an.\nLeer lassen = kein Auftrag.`,
     s.beantragt ? zahl(s.beantragt, 2) : '');
   if (text == null) return;
   daten.freistellung = daten.freistellung || {};
@@ -6315,39 +6518,30 @@ function steuerAnzeigen() {
   const jahre = [h.getFullYear() - 1, h.getFullYear()];
   document.getElementById('st-jahre').innerHTML = jahre.map((j) => `<button class="chip${j === steuerAnsichtJahr ? ' aktiv' : ''}" data-steuer-jahr="${j}">${j}</button>`).join('');
   const u = steuerUebersicht(steuerAnsichtJahr);
-  document.getElementById('st-titel').textContent = `Steuerpflichtig ${steuerAnsichtJahr}${u.offen.length ? ' · geschätzt' : ''}`;
+  document.getElementById('st-titel').textContent = `Kapitalerträge ${steuerAnsichtJahr}${u.offen.length ? ' · teils geschätzt' : ''}`;
   document.getElementById('st-summe').innerHTML = betragHTML(u.pflichtig);
   document.getElementById('st-balken').querySelector('i').style.width = `${Math.min(100, (u.pflichtig / u.freibetrag) * 100)}%`;
-  document.getElementById('st-unter').textContent = u.pflichtig <= u.freibetrag
-    ? `${zahl((u.pflichtig / u.freibetrag) * 100, 0)} % vom gemeinsamen Sparerpauschbetrag (${geld(u.freibetrag)}) – keine Abgeltungsteuer`
-    : `${geld(u.pflichtig - u.freibetrag)} über dem Sparerpauschbetrag (${geld(u.freibetrag)}) – ≈ ${geld(u.steuer)} Abgeltungsteuer + Soli`;
-  const liste = document.getElementById('st-liste');
-  liste.innerHTML = '';
-  for (const x of u.posten) {
-    const li = document.createElement('li');
-    li.className = 'tippbar';
-    li.dataset.steuerPosten = x.schluessel;
-    li.innerHTML = `<span class="name"><span class="n"></span><small></small></span>
-      <span class="wert">${x.betrag != null ? geld(x.betrag) : '–'}<small class="${x.bestaetigt != null ? 'pos' : x.betrag == null ? 'neg' : ''}">${x.bestaetigt != null ? '✓ bestätigt' : x.betrag == null ? 'eintragen' : 'geschätzt'}</small></span>`;
-    li.querySelector('.n').textContent = x.name;
-    li.querySelector('small').textContent = x.hinweis ? `${x.art} · ${x.hinweis}` : x.art;
-    liste.appendChild(li);
-  }
-  if (!u.posten.length) liste.innerHTML = '<li><span class="name unter">Keine Kapitalerträge für dieses Jahr.</span></li>';
-  freistellungZeichnen(steuerAnsichtJahr, u.freibetrag);
+  document.getElementById('st-unter').textContent = `von ${geldGanz(u.freibetrag)} steuerfrei (Sparerpauschbetrag, gemeinsam)`;
+  kontenZeichnen(steuerAnsichtJahr, u);
   document.getElementById('st-fsa-geprueft').textContent = daten.freistellungGeprueft
     ? `Zuletzt abgeglichen am ${new Date(daten.freistellungGeprueft).toLocaleDateString('de-DE')}. Die App fragt alle 3 Monate wieder.`
     : 'Noch nicht abgeglichen. Die App erinnert dich alle 3 Monate daran.';
   document.getElementById('st-fuss').textContent =
-    `Tippe auf einen Betrag, um ihn mit der Jahressteuerbescheinigung zu bestätigen. Vorabpauschale mit Basiszins ${BASISZINS[steuerAnsichtJahr - 1] != null ? zahl(BASISZINS[steuerAnsichtJahr - 1], 2) + ' %' : '–'} (BMF). ` +
-    'Verkäufe und Ausschüttungen von Fonds sind noch nicht enthalten. Keine Steuerberatung.';
+    `Gezählt wird der steuerpflichtige Teil: Zinsen, Dividenden, Gewinne aus Verkäufen und die Vorabpauschale (davon 70 %, Basiszins ${BASISZINS[steuerAnsichtJahr - 1] != null ? zahl(BASISZINS[steuerAnsichtJahr - 1], 2) + ' %' : '–'} laut BMF). ` +
+    'Kursgewinne zählen erst, wenn du verkaufst. Ausschüttungen von Fonds sind noch nicht enthalten. Keine Steuerberatung.';
 }
 
 function steuerPostenBestaetigen(schluessel) {
-  const x = steuerPosten(steuerAnsichtJahr).find((p) => p.schluessel === schluessel);
+  const verkauf = schluessel.startsWith('verkauf:');
+  const x = steuerPosten(steuerAnsichtJahr).find((p) => p.schluessel === schluessel) || (verkauf ? { schluessel, manuell: true, betrag: null } : null);
   if (!x) return;
   const vorschlag = x.betrag != null ? zahl(x.betrag, 2) : '';
-  const text = prompt(`${x.schluessel.startsWith('vap:') ? 'Vorabpauschale ' : ''}${x.name} ${steuerAnsichtJahr}: Betrag laut Jahressteuerbescheinigung (€)${x.bestaetigt != null ? '\nLeer lassen = wieder schätzen' : ''}`, vorschlag);
+  const frage = verkauf
+    ? `Gewinn aus Verkäufen ${steuerAnsichtJahr} (€)\n\nDer steuerpflichtige Gewinn steht auf der Verkaufsabrechnung der Bank (nach Gebühren). Bei mehreren Verkäufen zusammengezählt.\nLeer lassen = löschen.`
+    : x.manuell
+      ? `${x.konto}: Kapitalerträge ${steuerAnsichtJahr} (€)\n\nIm Online-Banking beim Freistellungsauftrag unter „genutzt“ oder „ausgeschöpft“ – nach Jahresende auf der Jahressteuerbescheinigung.\nLeer lassen = noch unbekannt.`
+      : `${x.schluessel.startsWith('vap:') ? 'Vorabpauschale ' : ''}${x.name} ${steuerAnsichtJahr}: Betrag laut Jahressteuerbescheinigung (€)${x.bestaetigt != null ? '\nLeer lassen = wieder schätzen' : ''}`;
+  const text = prompt(frage, vorschlag);
   if (text == null) return;
   daten.steuer = daten.steuer || {};
   const jahr = (daten.steuer[steuerAnsichtJahr] = daten.steuer[steuerAnsichtJahr] || {});
@@ -7317,7 +7511,17 @@ async function nachtragHolen() {
   const hebel = j && j.hebel && typeof j.hebel === 'object' ? j.hebel : null;
   const stueckNeu = j && Array.isArray(j.positionen) ? j.positionen : [];
   const vertraege = j && Array.isArray(j.vertraege) ? j.vertraege : [];
-  if (!hebel && !stueckNeu.length && !vertraege.length) return;
+  const haushalt = j && j.haushalt && Array.isArray(j.haushalt.konten) ? j.haushalt : null;
+  const fsaNeu = j && j.freistellung && typeof j.freistellung === 'object' ? j.freistellung : null;
+  const steuerNeu = j && j.steuer && typeof j.steuer === 'object' ? j.steuer : null;
+  if (!hebel && !stueckNeu.length && !vertraege.length && !haushalt && !fsaNeu && !steuerNeu) return;
+  // Konten des Haushalts (Kapitalerträge-Übersicht), Freistellungsaufträge und Beträge – eigene Einträge haben Vorrang
+  if (haushalt) daten.haushalt = { ...(daten.haushalt || {}), konten: haushalt.konten };
+  if (fsaNeu) daten.freistellung = { ...(daten.freistellung || {}), ...fsaNeu };
+  if (steuerNeu) {
+    daten.steuer = daten.steuer || {};
+    for (const [jahr, o] of Object.entries(steuerNeu)) { const z = (daten.steuer[jahr] = daten.steuer[jahr] || {}); for (const [k, x] of Object.entries(o || {})) if (!z[k]) z[k] = x; }
+  }
   // Vertrag geändert (z. B. Beitrag gesenkt, Dynamik abgelehnt): Beitrag und Umrechnungsfaktor „ohne Dynamik“ neu
   for (const x of vertraege) {
     const v = ((daten.rente && daten.rente.vorsorge) || []).find((q) => q.id === x.id);
@@ -7769,6 +7973,13 @@ function importieren(datei) {
 // ---------- Start ----------
 
 document.addEventListener('click', (e) => {
+  const art = e.target.closest('[data-entw-art]')?.dataset.entwArt;
+  if (art) {
+    entwArt = art;
+    localStorage.setItem('depot-entw-art', art);
+    entwicklungAnzeigen();
+    return;
+  }
   const entw = e.target.closest('[data-entw]')?.dataset.entw;
   if (entw) {
     if (/^\d{4}$/.test(entw)) {
