@@ -509,6 +509,9 @@
   .liste.befunde li.befund-zu .n { color: var(--text-2); }
   .kachel.kg-daten { background: linear-gradient(145deg, #6aa8ff, #2f6fe0); }
   .liste.nachrichten .name, .liste.nachrichten .name small, #st-liste .name small, #zz-liste .name small { white-space: normal; }
+  #vkb-vorschau div { padding: 10px 0; } #vkb-vorschau div + div::before { left: 0; }
+  #vkb-vorschau dt small, #vkb-vorschau dd small { display: block; font-size: 13px; font-weight: 500; color: var(--text-2); }
+  #vkb-vorschau dd { white-space: nowrap; }
   .st-pruef { margin-top: 10px; }
   .st-pruef div { display: flex; gap: 8px; align-items: baseline; font-size: 14px; padding: 3px 0; }
   .st-pruef div b { flex-shrink: 0; width: 16px; text-align: center; }
@@ -1443,7 +1446,29 @@
   <section id="ansicht-position" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="position-zurueck"><svg><use href="#i-zurueck"/></svg> Details</button></div>
     <div class="titel"><h1 id="pos-name"></h1><div class="unterzeile" id="pos-unter"></div></div>
-    <div class="knoepfe" style="margin-top: 0"><button class="knopf breit" data-aktion="kauf-neu" id="kauf-neu-knopf">Kauf erfassen</button></div>
+    <div class="knoepfe" style="margin-top: 0" id="pos-knoepfe"><button class="knopf" data-aktion="kauf-neu" id="kauf-neu-knopf">Kauf erfassen</button><button class="knopf zweit" data-aktion="verkauf-neu" id="verkauf-neu-knopf">Verkauf verbuchen</button></div>
+    <div class="karte" id="verkauf-formular" hidden>
+      <div class="posname"><span>Verkauf verbuchen</span><small>Zahlen von der Verkaufsabrechnung</small></div>
+      <div class="raster">
+        <div><label class="feldname">Datum</label><input type="date" id="vkb-datum"></div>
+        <div><label class="feldname">Stück</label><input type="text" inputmode="decimal" id="vkb-stueck"></div>
+      </div>
+      <div class="raster" style="margin-top: 12px">
+        <div><label class="feldname">Kurs je Aktie (€)</label><input type="text" inputmode="decimal" id="vkb-kurs"></div>
+        <div><label class="feldname">Gebühren (€)</label><input type="text" inputmode="decimal" id="vkb-gebuehren" placeholder="0,00"></div>
+      </div>
+      <div class="raster" style="margin-top: 12px">
+        <div><label class="feldname">Steuerpflichtiger Gewinn (€)</label><input type="text" inputmode="decimal" id="vkb-gewinn"></div>
+        <div><label class="feldname">Abgezogene Steuer (€)</label><input type="text" inputmode="decimal" id="vkb-steuer" placeholder="0,00"></div>
+      </div>
+      <p class="unter" style="margin: 8px 2px 0; font-size: 13px">Gewinn: auf der Abrechnung meist „Gewinn / Verlust“. Leer = die App schätzt ihn.</p>
+      <div class="abschnitt" style="margin: 16px 2px 6px">Das ändert sich</div>
+      <dl class="zeilen" id="vkb-vorschau"></dl>
+      <div class="knoepfe">
+        <button class="knopf" data-aktion="verkauf-speichern">Verkauf verbuchen</button>
+        <button class="knopf zweit" data-aktion="kauf-abbrechen">Abbrechen</button>
+      </div>
+    </div>
     <div class="karte" id="kauf-formular" hidden>
       <div class="posname"><span id="kauf-titel">Neuer Kauf</span></div>
       <div class="raster">
@@ -1469,7 +1494,7 @@
       </div>
       <button class="textknopf" data-aktion="kauf-loeschen" id="kauf-loeschen-knopf" style="width: 100%; margin-top: 8px; color: var(--neg)" hidden>Kauf löschen</button>
     </div>
-    <div class="abschnitt">Käufe</div>
+    <div class="abschnitt">Käufe und Verkäufe</div>
     <div class="karte liste-karte"><ul id="pos-kaeufe" class="liste"></ul></div>
     <p class="unter" id="pos-summe" style="margin: -4px 18px 12px; font-size: 13px"></p>
     <div class="hinweis" id="pos-abweichung" hidden>
@@ -1631,7 +1656,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-17.1938'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-17.2134'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -2538,14 +2563,15 @@ function stichtag(zeitraum) {
 function kaeufeNach(p, k, stichtagIso) {
   const kaeufe = [];
   const bestaetigt = daten.buchungen.filter((b) => b.posId === p.id && b.status === 'bestaetigt');
-  for (const b of bestaetigt) if (b.datum > stichtagIso) kaeufe.push({ datum: b.datum, betrag: b.betrag, stueck: b.stueck });
+  const extra = (b) => (istVerkauf(b) ? { verkauf: true, kosten: b.kosten || 0 } : {});
+  for (const b of bestaetigt) if (b.datum > stichtagIso) kaeufe.push({ datum: b.datum, betrag: b.betrag, stueck: b.stueck, ...extra(b) });
   // echte Umsätze aus der Depot-Historie (z. B. FNZ): Sparraten, Gebühren (Betrag 0, Stück negativ), Umschichtungen
   for (const b of daten.buchungen) {
-    if (b.posId === p.id && b.status === 'historie' && b.datum > stichtagIso) kaeufe.push({ datum: b.datum, betrag: b.betrag, stueck: b.stueck });
+    if (b.posId === p.id && b.status === 'historie' && b.datum > stichtagIso) kaeufe.push({ datum: b.datum, betrag: b.betrag, stueck: b.stueck, ...extra(b) });
   }
   if (p.sparplan && k.reihe && !p.historieVollstaendig) {
     // höchstens so viele Raten, wie das Start-Investment hergibt
-    let raten = Math.floor((p.investiert - bestaetigt.reduce((s, b) => s + b.betrag, 0)) / p.sparplan.betrag + 1e-9);
+    let raten = Math.floor((p.investiert - bestaetigt.reduce((s, b) => s + buchungInv(b), 0)) / p.sparplan.betrag + 1e-9);
     const [sy, sm] = daten.sparplanStart.split('-').map(Number);
     const heuteIso = isoDatum(heute());
     for (let d = new Date(sy, sm - 2, 1); raten > 0; d = new Date(d.getFullYear(), d.getMonth() - 1, 1), raten--) {
@@ -2571,7 +2597,7 @@ function gewinnListe(zeitraum) {
     const wertJetzt = stueck * k.eur;
     let gewinn, basis, wertSt = 0, einz = [];
     if (zeitraum === 'eroeffnung') {
-      gewinn = wertJetzt - inv;
+      gewinn = wertJetzt - inv + realisiert(p);
       basis = inv;
     } else if (zeitraum === 'gestern') {
       if (!k.vorherEur) { fehlend.push(p.name); continue; }
@@ -2723,9 +2749,10 @@ function posWahlAendern(neu) {
 function bewertung() {
   const zeilen = [];
   const werte = [];
-  let wert = 0, investiert = 0, tagAend = 0, vorherWert = 0;
+  let wert = 0, investiert = 0, tagAend = 0, vorherWert = 0, realisiertSumme = 0;
   for (const p of daten.positionen) {
     if (!posZaehlt(p)) continue;
+    realisiertSumme += realisiert(p); // Gewinn aus Verkäufen bleibt im Gewinn
     const k = kurse && kurse.preise[p.id];
     if (!k) continue;
     // offene Buchungen vorläufig zum aktuellen Kurs mitrechnen
@@ -2740,7 +2767,7 @@ function bewertung() {
       zeilen.push({ id: p.id, name: p.name, aend: (k.eur / k.vorherEur - 1) * 100, euro: stueck * (k.eur - k.vorherEur) });
     }
   }
-  return { wert, investiert, tagAend, vorherWert, zeilen, werte };
+  return { wert, investiert, realisiert: realisiertSumme, tagAend, vorherWert, zeilen, werte };
 }
 
 function vermoegenAnzeigen() {
@@ -2815,7 +2842,8 @@ function vermoegensVerlauf(start = stichtag('jahr'), bis = null, ohneEinzahlunge
     // Kaufeintrag, Umschichtung mit anderem Einstand): Differenz zum Einstand am ersten Tag als Einzahlung zählen –
     // so endet die Linie „ohne Einzahlungen“ beim selben Gewinn wie die Überschrift (Wert − investiert).
     const erster = ersterKauf(p, k);
-    const rest = erster && start < erster ? aktuellerBestand(p, k).inv - kaeufe.reduce((s, c) => s + (c.betrag > 0 ? c.betrag : 0), 0) : 0;
+    // Verkäufe: ihre Kosten sind aus „Investiert“ heraus, gehören für die Rechnung aber zu den Käufen davor
+    const rest = erster && start < erster ? aktuellerBestand(p, k).inv + kaeufe.reduce((s, c) => s + (c.kosten || 0) - (c.betrag > 0 ? c.betrag : 0), 0) : 0;
     pos.push({ k, reihe, kaeufe, stueckStart, erster, rest: Math.abs(rest) >= 0.01 ? rest : 0, ik: 0, ir: 0, dazu: 0, eingezahlt: 0, fluss: 0, flussMarkt: 0, stkHeute: 0, gezaehlt: false });
     const letztes = reihe[reihe.length - 1][0];
     if (letztes > ende) ende = letztes;
@@ -2837,7 +2865,7 @@ function vermoegensVerlauf(start = stichtag('jahr'), bis = null, ohneEinzahlunge
       while (x.ik < x.kaeufe.length && x.kaeufe[x.ik].datum <= t) {
         const c = x.kaeufe[x.ik++];
         x.dazu += c.stueck;
-        x.eingezahlt += c.betrag > 0 ? c.betrag : 0;
+        x.eingezahlt += c.betrag > 0 || c.verkauf ? c.betrag : 0; // Verkaufserlös = Auszahlung (kein Verlust)
         x.fluss += c.betrag || 0; // auch Verkäufe (negativ); Gebühren in Stück haben Betrag 0
         if (c.betrag) x.stkHeute += c.stueck; // Kauf/Verkauf (Gebühren in Stück zählen als Kosten, nicht als Geldfluss)
       }
@@ -5369,7 +5397,8 @@ function entwAuswertung() {
   const spanne = (anfang, ende, rest = '') => `${anfang[0]} ${geld(anfang[1])} → ${ende[0]} ${geld(ende[1])}${rest}`;
   if (g.art === 'gesamt') {
     const l = gewinnListe('eroeffnung');
-    return { ...g, gewinn: b.wert - b.investiert, basis: b.investiert, zeilen: l.zeilen, zahlen: spanne(['Investiert', b.investiert], ['Wert heute', b.wert]) };
+    return { ...g, gewinn: b.wert - b.investiert + b.realisiert, basis: b.investiert, zeilen: l.zeilen,
+      zahlen: spanne(['Investiert', b.investiert], ['Wert heute', b.wert], Math.abs(b.realisiert) >= 0.005 ? ` · ${mitVorzeichen(b.realisiert)} aus Verkäufen` : '') };
   }
   if (g.art === 'vortag') {
     const l = gewinnListe('gestern');
@@ -5609,7 +5638,7 @@ function hauptRendern() {
   if (!kurse) { status.hidden = false; status.textContent = 'Noch keine Kurse geladen.'; return; }
 
   const b = bewertung();
-  const gewinn = b.wert - b.investiert;
+  const gewinn = b.wert - b.investiert + b.realisiert;
   const tg = tgSumme();
 
   // Startseite: Gesamtvermögen und die Kacheln Aktien / Tagesgeld
@@ -5743,7 +5772,7 @@ function verkaufbar(x) {
   const bestand = aktuellerBestand(x.p).stueck;
   if (!d || !d.haltejahre) return { ...x, stueck: bestand, gesperrt: [] };
   const grenze = new Date(heute()); grenze.setFullYear(grenze.getFullYear() - d.haltejahre);
-  const kaeufe = daten.buchungen.filter((b) => b.posId === x.p.id && b.art !== 'gebuehr' && (b.status === 'historie' || b.status === 'bestaetigt') && b.stueck > 0);
+  const kaeufe = restLose(x.p); // Käufe ohne die schon verkauften Aktien (zuerst gekauft, zuerst verkauft)
   const frei = kaeufe.filter((b) => b.datum <= isoDatum(grenze));
   const gesperrt = kaeufe.filter((b) => b.datum > isoDatum(grenze)).map((b) => {
     const ab = new Date(b.datum); ab.setFullYear(ab.getFullYear() + d.haltejahre);
@@ -5751,7 +5780,7 @@ function verkaufbar(x) {
   }).sort((a, b) => a.ab - b.ab);
   const stueck = frei.reduce((s, b) => s + b.stueck, 0);
   if (!(stueck > 0 && bestand > 0)) return { ...x, wert: 0, inv: 0, stueck: 0, gesperrt };
-  return { ...x, wert: (x.wert * stueck) / bestand, inv: frei.reduce((s, b) => s + b.betrag + gratisWert(b), 0), stueck, gesperrt };
+  return { ...x, wert: (x.wert * stueck) / bestand, inv: frei.reduce((s, b) => s + b.betrag + b.gratis, 0), stueck, gesperrt };
 }
 
 // ganze Jahre bis Rentenbeginn (für Hochrechnungen wiederkehrender Kosten)
@@ -6300,9 +6329,15 @@ function steuerPosten(jahr) {
     if (v.betrag != null && v.betrag < 0.005 && !bestaetigt[`vap:${p.id}`]) continue;
     posten.push({ schluessel: `vap:${p.id}`, name: p.name, art: `Vorabpauschale für ${jahr - 1} · 30 % steuerfrei`, schaetzung: v.betrag, hinweis: v.grund, anteil: 0.7 });
   }
-  // Gewinne aus Verkäufen (selbst eingetragen, steuerpflichtiger Betrag laut Verkaufsabrechnung): daten.steuer[jahr]['verkauf:<Depot>']
-  for (const s of Object.keys(bestaetigt)) {
-    if (s.startsWith('verkauf:')) posten.push({ schluessel: s, name: 'Gewinn aus Verkäufen', art: 'steuerpflichtig laut Verkaufsabrechnung', schaetzung: null, anteil: 1, manuell: true });
+  // Gewinne aus Verkäufen: aus den verbuchten Verkäufen je Depot – oder selbst eingetragen in daten.steuer[jahr]['verkauf:<Depot>']
+  const ausVerkauf = {};
+  for (const b of daten.buchungen) {
+    if (!istVerkauf(b) || !(b.datum || '').startsWith(String(jahr)) || b.gewinnSteuer == null) continue;
+    const p = daten.positionen.find((y) => y.id === b.posId);
+    if (p) ausVerkauf[`verkauf:${p.depot}`] = (ausVerkauf[`verkauf:${p.depot}`] || 0) + b.gewinnSteuer;
+  }
+  for (const s of new Set([...Object.keys(bestaetigt).filter((y) => y.startsWith('verkauf:')), ...Object.keys(ausVerkauf)])) {
+    posten.push({ schluessel: s, name: 'Gewinn aus Verkäufen', art: 'steuerpflichtig laut Verkaufsabrechnung', schaetzung: s in ausVerkauf ? ausVerkauf[s] : null, anteil: 1, manuell: true, ausVerkauf: s in ausVerkauf });
   }
   // Konten, die die App nicht selbst rechnet (z. B. Girokonten): Erträge selbst eingetragen
   for (const k of (daten.haushalt && daten.haushalt.konten) || []) {
@@ -6313,6 +6348,7 @@ function steuerPosten(jahr) {
     x.betrag = b ? b.betrag : x.schaetzung;
     // selbst eingetragen: endgültig erst, wenn nach Jahresende eingetragen (Jahressteuerbescheinigung) – vorher Zwischenstand
     x.bestaetigt = b && !(x.manuell && (b.geschaetzt || b.datum <= jahrEnde)) ? b.betrag : null;
+    if (x.ausVerkauf && !b) x.stand = 'laut Abrechnung';
     if (x.manuell && b && x.bestaetigt == null) x.stand = b.geschaetzt ? 'geschätzt' : `Stand ${new Date(b.datum + 'T00:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}`;
   }
   return posten;
@@ -7072,16 +7108,29 @@ function positionAnzeigen(id) {
   document.getElementById('pos-unter').textContent = `${p.depot} · ${stueckText(p.stueck, p.quelle === 'coingecko' ? 8 : 4)} Stück · ${geld(p.investiert)} investiert`;
   document.getElementById('kauf-formular').hidden = true;
   document.getElementById('kauf-neu-knopf').hidden = false;
+  document.getElementById('verkauf-formular').hidden = true;
+  document.getElementById('pos-knoepfe').hidden = false;
+  document.getElementById('verkauf-neu-knopf').hidden = !(p.stueck > 0);
+  verkaufBearbeitet = false;
 
   // Käufe: neueste zuerst; jeder Kauf lässt sich antippen und bearbeiten
   const ul = document.getElementById('pos-kaeufe');
   ul.innerHTML = '';
   const kaeufe = daten.buchungen
-    .filter((b) => b.posId === id && (b.status === 'historie' || b.status === 'bestaetigt') && (b.betrag > 0 || b.stueck > 0))
+    .filter((b) => b.posId === id && (b.status === 'historie' || b.status === 'bestaetigt') && (b.betrag > 0 || b.stueck > 0 || istVerkauf(b)))
     .sort((a, b) => (b.datum || '').localeCompare(a.datum || ''));
   if (!kaeufe.length) ul.innerHTML = '<li><span class="name unter">Noch keine Käufe erfasst.</span></li>';
   for (const b of kaeufe) {
     const li = document.createElement('li');
+    if (istVerkauf(b)) {
+      li.className = 'tippbar';
+      li.dataset.verkaufBuchung = b.id;
+      li.innerHTML = `<span class="name"><span class="n"></span><small></small></span><span class="wert">${geld(-b.betrag)}<small class="pos">Gewinn ${mitVorzeichen(-b.betrag - (b.kosten || 0))}</small></span>`;
+      li.querySelector('.n').textContent = `Verkauf ${deDatum(b.datum)}`;
+      li.querySelector('small').textContent = [`${zahl(-b.stueck, 1)} St. zu ${eur.format(b.kurs || 0)}`, b.gebuehren ? `${geld(b.gebuehren)} Gebühren` : '', 'antippen zum Rückgängigmachen'].filter(Boolean).join(' · ');
+      ul.appendChild(li);
+      continue;
+    }
     // „4,3 St. zu 11,23 €“: Stück mit einer Nachkommastelle (nur bei Kleinstmengen wie Bitcoin genauer, sonst „0,0“), Kurs mit zwei
     const st = b.stueck < 0.1 ? 6 : 1;
     const bezahlt = b.stueck - (b.gratis || 0), investment = b.betrag - (b.gebuehren || 0);
@@ -7113,7 +7162,7 @@ function positionAnzeigen(id) {
   // Summe der Käufe (inkl. Gebühren als Anteilsverkauf) gegen die gespeicherten Angaben
   const s = summeKaeufe(id);
   const stellen = p.quelle === 'coingecko' ? 8 : 4;
-  const gratisSumme = kaeufe.reduce((sum, b) => sum + gratisWert(b), 0);
+  const gratisSumme = kaeufe.filter((b) => !istVerkauf(b)).reduce((sum, b) => sum + gratisWert(b), 0);
   document.getElementById('pos-summe').textContent = !kaeufe.length ? ''
     : gratisSumme
       ? `Summe der Käufe: ${zahl(s.stueck, stellen)} Stück · ${geld(s.betrag)} investiert + ${geld(gratisSumme)} Gratis-Aktien = ${geld(s.betrag + gratisSumme)} Kaufwert`
@@ -7181,10 +7230,129 @@ function gratisWert(b) {
   return b.gratis * kurs;
 }
 
-// Stück und Investment laut Käufen (historisch + bestätigt; Gebühren als Anteilsverkauf mit negativen Stück)
+// Stück und Investment laut Käufen (historisch + bestätigt; Gebühren als Anteilsverkauf mit negativen Stück; Verkäufe mit ihren Kosten)
 function summeKaeufe(id) {
   const b = daten.buchungen.filter((x) => x.posId === id && (x.status === 'historie' || x.status === 'bestaetigt'));
-  return { stueck: b.reduce((s, x) => s + (x.stueck || 0), 0), betrag: b.reduce((s, x) => s + (x.betrag || 0), 0) };
+  return { stueck: b.reduce((s, x) => s + (x.stueck || 0), 0), betrag: b.reduce((s, x) => s + buchungInv(x), 0) };
+}
+
+// ---------- Verkäufe ----------
+// Buchung { art: 'verkauf', status: 'bestaetigt', datum, stueck: −Stück, betrag: −Erlös nach Gebühren, kurs, gebuehren,
+// kosten (was die verkauften Aktien gekostet haben – so viel sinkt „Investiert“), gewinnSteuer (steuerpflichtiger Gewinn
+// laut Abrechnung), steuer (abgezogene Steuer) }. Erlös − kosten bleibt als realisierter Gewinn im Gewinn der Position.
+const istVerkauf = (b) => b.art === 'verkauf';
+const buchungInv = (b) => (istVerkauf(b) ? -(b.kosten || 0) : b.betrag || 0);
+function realisiert(p) {
+  return daten.buchungen.filter((b) => b.posId === p.id && istVerkauf(b)).reduce((s, b) => s - b.betrag - (b.kosten || 0), 0);
+}
+// Kauf-Tranchen nach den Verkäufen: zuerst gekauft, zuerst verkauft (wie beim Finanzamt)
+function restLose(p) {
+  const bu = daten.buchungen.filter((b) => b.posId === p.id && (b.status === 'historie' || b.status === 'bestaetigt'));
+  const lose = bu.filter((b) => !istVerkauf(b) && b.art !== 'gebuehr' && b.stueck > 0).sort((a, b) => a.datum.localeCompare(b.datum))
+    .map((b) => ({ datum: b.datum, stueck: b.stueck, betrag: b.betrag || 0, gratis: gratisWert(b) }));
+  let weg = bu.filter(istVerkauf).reduce((sum, b) => sum - b.stueck, 0);
+  for (const l of lose) {
+    if (weg <= 1e-9) break;
+    const n = Math.min(l.stueck, weg), f = (l.stueck - n) / l.stueck;
+    l.betrag *= f; l.gratis *= f; l.stueck -= n; weg -= n;
+  }
+  return lose.filter((l) => l.stueck > 1e-9);
+}
+// Was n Aktien gekostet haben – zuerst gekauft, zuerst verkauft. Erklären die Käufe den Bestand nicht, der Durchschnitt.
+function verkaufKostenbasis(p, n) {
+  const lose = restLose(p);
+  const st = lose.reduce((sum, l) => sum + l.stueck, 0), be = lose.reduce((sum, l) => sum + l.betrag, 0);
+  if (!lose.length || Math.abs(st - p.stueck) > 0.001 || Math.abs(be - p.investiert) > 0.5) {
+    return { kosten: p.stueck > 0 ? (p.investiert * Math.min(n, p.stueck)) / p.stueck : 0, art: 'durchschnitt', aus: [] };
+  }
+  let rest = n, kosten = 0;
+  const aus = [];
+  for (const l of lose) {
+    if (rest <= 1e-9) break;
+    const m = Math.min(l.stueck, rest);
+    kosten += (l.betrag * m) / l.stueck; rest -= m;
+    if (!aus.includes(l.datum.slice(0, 4))) aus.push(l.datum.slice(0, 4));
+  }
+  return { kosten, art: 'fifo', aus };
+}
+
+let verkaufBearbeitet = false;
+function verkaufNeu() {
+  const p = daten.positionen.find((x) => x.id === positionId);
+  const k = kurse && kurse.preise[p.id];
+  document.getElementById('vkb-datum').value = isoDatum(heute());
+  document.getElementById('vkb-stueck').value = '';
+  document.getElementById('vkb-kurs').value = k ? zahl(k.eur, k.eur < 1 ? 4 : 2) : '';
+  for (const id of ['vkb-gebuehren', 'vkb-gewinn', 'vkb-steuer']) document.getElementById(id).value = '';
+  document.getElementById('verkauf-formular').hidden = false;
+  document.getElementById('kauf-formular').hidden = true;
+  document.getElementById('pos-knoepfe').hidden = true;
+  verkaufBearbeitet = true;
+  verkaufVorschau();
+  document.getElementById('vkb-stueck').focus();
+}
+
+function verkaufEingaben() {
+  const p = daten.positionen.find((x) => x.id === positionId);
+  const z = (id) => { const t = document.getElementById(id).value.trim(); return t ? parseZahl(t) : null; };
+  const n = z('vkb-stueck'), kurs = z('vkb-kurs'), geb = z('vkb-gebuehren') || 0, steuer = z('vkb-steuer') || 0;
+  const ok = n > 0 && n <= p.stueck + 1e-6 && kurs > 0;
+  const kb = ok ? verkaufKostenbasis(p, n) : null;
+  const erloes = ok ? n * kurs - geb : null;
+  const gewinnEingabe = z('vkb-gewinn');
+  const gewinnSteuer = gewinnEingabe != null ? gewinnEingabe : ok ? erloes - kb.kosten : null;
+  return { p, n, kurs, geb, steuer, ok, kb, erloes, gewinnSteuer, geschaetzt: gewinnEingabe == null, datum: document.getElementById('vkb-datum').value };
+}
+
+function verkaufVorschau() {
+  const e = verkaufEingaben();
+  const dl = document.getElementById('vkb-vorschau');
+  const stellen = stueckStellen(e.p);
+  if (!e.ok) {
+    dl.innerHTML = `<div><dt>${e.n > e.p.stueck ? `Höchstens ${zahl(e.p.stueck, stellen)} Stück` : 'Stück und Kurs eintragen'}</dt><dd></dd></div>`;
+    return;
+  }
+  const zeilen = [
+    ['Stück', `${stueckText(e.p.stueck, stellen)} → ${stueckText(Math.max(0, e.p.stueck - e.n), stellen)}`],
+    [e.kb.art === 'fifo' ? `Investiert<small>bezahlt für diese Aktien (Kauf ${e.kb.aus.join(', ')})</small>` : 'Investiert<small>Durchschnitt je Aktie</small>', `${geld(e.p.investiert)}<small>→ ${geld(e.p.investiert - e.kb.kosten)}</small>`],
+    ['Erlös nach Gebühren', geld(e.erloes)],
+    [`Kapitalerträge ${(e.datum || '').slice(0, 4)}`, `+ ${geld(e.gewinnSteuer)}${e.geschaetzt ? '<small>geschätzt</small>' : ''}`],
+  ];
+  if (e.steuer) zeilen.push(['Abgezogene Steuer', geld(e.steuer)]);
+  dl.innerHTML = zeilen.map(([a, b]) => `<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+}
+
+function verkaufSpeichern() {
+  const e = verkaufEingaben();
+  if (!e.ok) { alert('Bitte Stück (höchstens dein Bestand) und Kurs eintragen.'); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e.datum)) { alert('Bitte das Datum des Verkaufs eintragen.'); return; }
+  const p = e.p;
+  daten.buchungen.push({ id: `${p.id}-vk-${Date.now()}`, posId: p.id, status: 'bestaetigt', art: 'verkauf', datum: e.datum, stueck: -e.n, betrag: -e.erloes,
+    kurs: e.kurs, gebuehren: e.geb, kosten: e.kb.kosten, gewinnSteuer: e.gewinnSteuer, steuer: e.steuer, ...(e.geschaetzt ? { gewinnGeschaetzt: true } : {}) });
+  p.stueck = Math.max(0, p.stueck - e.n);
+  p.investiert = Math.max(0, p.investiert - e.kb.kosten);
+  if (p.stueck < 1e-9) { p.stueck = 0; p.investiert = 0; }
+  // vorher von Hand eingetragener Verkaufsgewinn dieses Jahres steckt jetzt im Verkauf – sonst zählte er doppelt
+  const jahr = e.datum.slice(0, 4), schl = `verkauf:${p.depot}`;
+  const z = daten.steuer && daten.steuer[jahr];
+  if (z && z[schl] && !(z[schl].datum > `${jahr}-12-31`)) delete z[schl];
+  verkaufBearbeitet = false;
+  speichern();
+  positionAnzeigen(p.id);
+  toast('Verkauf verbucht.');
+}
+
+// Verkauf rückgängig machen: Stück und Investiert zurück, Buchung weg
+function verkaufLoeschen(id) {
+  const b = daten.buchungen.find((x) => x.id === id && istVerkauf(x));
+  const p = b && daten.positionen.find((x) => x.id === b.posId);
+  if (!p) return;
+  if (!confirm(`Verkauf vom ${deDatum(b.datum)} rückgängig machen?\n\n${zahl(-b.stueck, stueckStellen(p))} Stück und ${geld(b.kosten || 0)} „Investiert“ kommen zurück.`)) return;
+  p.stueck += -b.stueck;
+  p.investiert += b.kosten || 0;
+  daten.buchungen = daten.buchungen.filter((x) => x !== b);
+  speichern();
+  positionAnzeigen(p.id);
 }
 
 function angabenAngleichen() {
@@ -7838,7 +8006,7 @@ function historieUebernehmen(paket) {
     if (!p) { zeilen.push(`${posId}: unbekannte Position, übersprungen`); continue; }
     const bestaetigt = daten.buchungen.filter((b) => b.posId === posId && b.status === 'bestaetigt');
     const sollStueck = p.stueck - bestaetigt.reduce((s, b) => s + b.stueck, 0);
-    const sollInv = p.investiert - bestaetigt.reduce((s, b) => s + b.betrag, 0);
+    const sollInv = p.investiert - bestaetigt.reduce((s, b) => s + buchungInv(b), 0);
     const ok = Math.abs(sollStueck - eintrag.stueck) < 1e-5 && Math.abs(sollInv - eintrag.investiert) < 0.01;
     zeilen.push(`${p.name}: ${eintrag.buchungen.length} Käufe, ${zahl(eintrag.stueck, 5)} Stück, ${eur.format(eintrag.investiert)}${ok ? ' ✓' : ' – passt NICHT zum Bestand, übersprungen'}`);
     if (ok) passend.push([p, eintrag]);
@@ -8076,6 +8244,8 @@ document.addEventListener('click', (e) => {
   if (sj) { steuerAnsichtJahr = Number(sj); steuerAnzeigen(); return; }
   const stk = e.target.closest('[data-st-konto]')?.dataset.stKonto;
   if (stk) { stOffen = stOffen === stk ? null : stk; steuerNeuZeichnen(); return; }
+  const vkb = e.target.closest('[data-verkauf-buchung]')?.dataset.verkaufBuchung;
+  if (vkb) { verkaufLoeschen(vkb); return; }
   const sp = e.target.closest('[data-steuer-posten]')?.dataset.steuerPosten;
   if (sp) { steuerPostenBestaetigen(sp); return; }
   const fsa = e.target.closest('[data-freistellung]')?.dataset.freistellung;
@@ -8188,6 +8358,8 @@ document.addEventListener('click', (e) => {
     'positionen-speichern': positionenSpeichern,
     'position-speichern': positionenSpeichern,
     'kauf-neu': kaufNeu,
+    'verkauf-neu': verkaufNeu,
+    'verkauf-speichern': verkaufSpeichern,
     'angaben-angleichen': angabenAngleichen,
     'kauf-speichern': kaufSpeichern,
     'kauf-abbrechen': () => positionAnzeigen(positionId),
@@ -8203,6 +8375,7 @@ document.addEventListener('click', (e) => {
 });
 
 // Kaufformular: Stück und Kurs gegenseitig mitrechnen; eingetippte Stückzahl bleibt, bis der Kurs eingetippt wird
+document.getElementById('verkauf-formular').addEventListener('input', () => verkaufVorschau());
 document.getElementById('kauf-formular').addEventListener('input', (e) => {
   // einmal angefasst = eigene Eingabe, auch wenn das Feld gerade leer ist (kein Vorschlag mitten beim Neueintippen)
   if (['kauf-stueck', 'kauf-bezahlt', 'kauf-gratis-wert'].includes(e.target.id)) e.target.dataset.selbst = '1';
