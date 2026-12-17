@@ -1629,7 +1629,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-17.1557'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-17.1631'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6493,6 +6493,9 @@ function kontoDetails(z, neu) {
   li.querySelector('.wert').innerHTML = !s.abzug ? '<small>–</small>' : z.auftrag === 'unbekannt' ? '<small class="offen">eintragen</small>' : geldGanz(s.beantragt);
 }
 
+// Seite neu zeichnen, ohne nach oben zu springen (Aufklappen, Eintragen)
+function steuerNeuZeichnen() { const y = window.scrollY; steuerAnzeigen(); window.scrollTo(0, y); }
+
 function freistellungErfassen(id) {
   const s = freistellungStellen(steuerAnsichtJahr || heute().getFullYear(), false).find((x) => x.id === id);
   if (!s) return;
@@ -6507,7 +6510,7 @@ function freistellungErfassen(id) {
     daten.freistellung[id] = betrag;
   }
   speichern();
-  steuerAnzeigen();
+  steuerNeuZeichnen();
 }
 
 function steuerAnzeigen() {
@@ -6552,7 +6555,7 @@ function steuerPostenBestaetigen(schluessel) {
     jahr[schluessel] = { betrag, datum: isoDatum(heute()) };
   }
   speichern();
-  steuerAnzeigen();
+  steuerNeuZeichnen();
 }
 
 // Ab 15. Januar: Hinweis, die Beträge des Vorjahres zu bestätigen (bis alle bestätigt sind)
@@ -8062,6 +8065,8 @@ document.addEventListener('click', (e) => {
   if (fw != null) { foto.seiten.splice(Number(fw), 1); foto.ergebnis = null; fotoZeichnen(); return; }
   const sj = e.target.closest('[data-steuer-jahr]')?.dataset.steuerJahr;
   if (sj) { steuerAnsichtJahr = Number(sj); steuerAnzeigen(); return; }
+  const stk = e.target.closest('[data-st-konto]')?.dataset.stKonto;
+  if (stk) { stOffen = stOffen === stk ? null : stk; steuerNeuZeichnen(); return; }
   const sp = e.target.closest('[data-steuer-posten]')?.dataset.steuerPosten;
   if (sp) { steuerPostenBestaetigen(sp); return; }
   const fsa = e.target.closest('[data-freistellung]')?.dataset.freistellung;
