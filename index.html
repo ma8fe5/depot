@@ -1660,7 +1660,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-17.2221'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-17.2343'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6360,6 +6360,15 @@ function steuerPosten(jahr) {
     if (x.ausVerkauf && !b) x.stand = 'laut Abrechnung';
     if (x.manuell && b && x.bestaetigt == null) x.stand = b.geschaetzt ? 'geschätzt' : `Stand ${new Date(b.datum + 'T00:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}`;
   }
+  // Durch Nutzer überschrieben (daten.steuer[jahr]['ueberschrieben:<Depot>'] = Wert der Bank, z. B. „verbraucht“ beim
+  // Freistellungsauftrag): gilt statt der Rechnung der App – der Unterschied steht als „Abweichung laut Bank“ (plus oder minus)
+  for (const [s, b] of Object.entries(bestaetigt)) {
+    if (!s.startsWith('ueberschrieben:') || !b || !(b.betrag >= 0)) continue;
+    const depot = s.slice('ueberschrieben:'.length);
+    const kennt = posten.filter((x) => postenGehoertZu(x, { quelle: `depot:${depot}` })).reduce((sum, x) => sum + (x.betrag || 0) * x.anteil, 0);
+    const rest = b.betrag - kennt;
+    if (Math.abs(rest) >= 0.005) posten.push({ schluessel: `sonst:${depot}`, name: 'Abweichung laut Bank', art: rest > 0 ? 'die Bank zählt mehr als die App, z. B. Zinsen auf dem Verrechnungskonto' : 'die Bank zählt weniger als die App', schaetzung: rest, betrag: rest, bestaetigt: null, anteil: 1, stand: 'laut Bank' });
+  }
   return posten;
 }
 
@@ -6393,7 +6402,7 @@ function postenGehoertZu(x, k) {
   const [art, id] = [x.schluessel.slice(0, x.schluessel.indexOf(':')), x.schluessel.slice(x.schluessel.indexOf(':') + 1)];
   if (art === 'konto') return !k.quelle && k.id === id;
   if (art === 'tg') return k.quelle === `tg:${id}`;
-  if (art === 'verkauf') return k.quelle === `depot:${id}`;
+  if (art === 'verkauf' || art === 'sonst') return k.quelle === `depot:${id}`;
   const p = daten.positionen.find((y) => y.id === id);
   return !!p && k.quelle === `depot:${p.depot}`;
 }
@@ -6432,7 +6441,7 @@ function freistellungStellen(jahr, mitPlan = true) {
     let s = null;
     if (art === 'tg') { const k = tgKonten().find((y) => y.id === id); if (k) s = bankVon(k); }
     else if (art === 'konto') { const k = konten.find((y) => y.id === id); if (k) s = stellen.get(kontoStelle(k)); }
-    else if (art === 'verkauf') s = stelle(`depot:${id}`, id);
+    else if (art === 'verkauf' || art === 'sonst') s = stelle(`depot:${id}`, id);
     else { const p = daten.positionen.find((y) => y.id === id); if (p) s = stelle(`depot:${p.depot}`, p.depot); }
     if (s) s.bedarf += (x.betrag || 0) * x.anteil;
   }
@@ -6528,9 +6537,19 @@ function kontoDetails(z, neu) {
     const status = x.bestaetigt != null ? '<small class="pos">✓ bestätigt</small>'
       : x.betrag == null ? '<small class="offen">eintragen</small>' : `<small>${x.stand || 'geschätzt'}</small>`;
     const li = neu(`<span class="name"><span class="n"></span><small></small></span><span class="wert">${x.betrag != null ? geld(x.betrag) : '–'}${status}</span>`, 'tippbar st-unter');
-    li.dataset.steuerPosten = x.schluessel;
+    li.dataset.steuerPosten = x.schluessel.startsWith('sonst:') ? `ueberschrieben:${x.schluessel.slice(6)}` : x.schluessel;
     li.querySelector('.n').textContent = x.name;
     li.querySelector('small').textContent = x.hinweis ? `${x.art} · ${x.hinweis}` : x.art;
+  }
+  if (z.k.quelle && z.k.quelle.startsWith('depot:')) {
+    const schl = `ueberschrieben:${z.k.quelle.slice(6)}`;
+    const b = ((daten.steuer || {})[steuerAnsichtJahr] || {})[schl];
+    const li = neu('<span class="name"><span class="n">Durch Nutzer überschrieben</span><small></small></span><span class="wert"></span>', 'tippbar st-unter');
+    li.dataset.steuerPosten = schl;
+    li.querySelector('small').textContent = b
+      ? `Wert der Bank, Stand ${new Date(b.datum + 'T00:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} · gilt statt der Rechnung der App`
+      : 'Wert der Bank eintragen: Freistellungsauftrag → „verbraucht“';
+    li.querySelector('.wert').innerHTML = b ? geld(b.betrag) : '<small class="offen">eintragen</small>';
   }
   if (z.k.quelle && z.k.quelle.startsWith('depot:') && !z.posten.some((x) => x.schluessel.startsWith('verkauf:'))) {
     const li = neu('<span class="name"><span class="n">Gewinn aus Verkauf eintragen</span><small>steht auf der Verkaufsabrechnung</small></span><span class="wert"><small class="offen">eintragen</small></span>', 'tippbar st-unter');
@@ -6588,8 +6607,28 @@ function steuerAnzeigen() {
     'Kursgewinne zählen erst, wenn du verkaufst. Ausschüttungen von Fonds sind noch nicht enthalten. Keine Steuerberatung.';
 }
 
+// Durch Nutzer überschrieben: Wert der Bank für ein Depot (leer = wieder nur die Rechnung der App)
+function ueberschreibenErfassen(schluessel) {
+  const depot = schluessel.slice('ueberschrieben:'.length);
+  const k = haushaltKonten(steuerAnsichtJahr).find((y) => y.quelle === `depot:${depot}`);
+  const z = (daten.steuer && daten.steuer[steuerAnsichtJahr]) || {};
+  const text = prompt(`${k ? k.name : depot}: Kapitalerträge ${steuerAnsichtJahr} laut Bank (€)\n\nIm Online-Banking beim Freistellungsauftrag unter „verbraucht“ oder „verwendet“. Der Wert gilt statt der Rechnung der App – der Unterschied steht als „Abweichung laut Bank“.\nLeer lassen = nur die Rechnung der App.`, z[schluessel] ? zahl(z[schluessel].betrag, 2) : '');
+  if (text == null) return;
+  daten.steuer = daten.steuer || {};
+  const jahr = (daten.steuer[steuerAnsichtJahr] = daten.steuer[steuerAnsichtJahr] || {});
+  if (!text.trim()) delete jahr[schluessel];
+  else {
+    const betrag = parseZahl(text);
+    if (!(betrag >= 0)) { alert('Bitte einen Betrag in Euro eintragen, z. B. 280,72.'); return; }
+    jahr[schluessel] = { betrag, datum: isoDatum(heute()) };
+  }
+  speichern();
+  steuerNeuZeichnen();
+}
+
 function steuerPostenBestaetigen(schluessel) {
   const verkauf = schluessel.startsWith('verkauf:');
+  if (schluessel.startsWith('ueberschrieben:')) { ueberschreibenErfassen(schluessel); return; }
   const x = steuerPosten(steuerAnsichtJahr).find((p) => p.schluessel === schluessel) || (verkauf ? { schluessel, manuell: true, betrag: null } : null);
   if (!x) return;
   const vorschlag = x.betrag != null ? zahl(x.betrag, 2) : '';
