@@ -1181,6 +1181,31 @@
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
     <div class="titel"><h1>Gebühren je Depot</h1><div class="unterzeile">Damit rechnet die App, z. B. beim Freibetrag-Plan. Stand und Quelle stehen jeweils dabei.</div></div>
     <div class="karte liste-karte"><ul class="liste befunde" id="gb-liste"></ul></div>
+    <div class="karte" id="gb-formular" hidden>
+      <div class="posname"><span id="gb-titel"></span><small>Zahlen aus dem Preisverzeichnis oder einer Abrechnung</small></div>
+      <div><label class="feldname">Name in der App</label><input type="text" id="gb-name" maxlength="30"></div>
+      <div id="gb-felder">
+        <div class="raster" style="margin-top: 12px">
+          <div><label class="feldname">Grundgebühr je Order (€)</label><input type="text" inputmode="decimal" id="gb-grund" placeholder="0"></div>
+          <div><label class="feldname">Plus vom Betrag (%)</label><input type="text" inputmode="decimal" id="gb-prozent" placeholder="0"></div>
+        </div>
+        <div class="raster" style="margin-top: 12px">
+          <div><label class="feldname">Mindestens (€)</label><input type="text" inputmode="decimal" id="gb-min" placeholder="–"></div>
+          <div><label class="feldname">Höchstens (€)</label><input type="text" inputmode="decimal" id="gb-max" placeholder="–"></div>
+        </div>
+        <div class="raster" style="margin-top: 12px">
+          <div><label class="feldname">Börsengebühr (€)</label><input type="text" inputmode="decimal" id="gb-boerse" placeholder="0"></div>
+          <div><label class="feldname">Haltefrist (Jahre)</label><input type="text" inputmode="decimal" id="gb-halte" placeholder="–"></div>
+        </div>
+      </div>
+      <div id="gb-positionen"></div>
+      <p class="unter" id="gb-beispiel" style="margin: 12px 2px 0"></p>
+      <p class="unter" style="margin: 6px 2px 0; font-size: 13px">Leer = 0. Gespeichert als „deine Angabe“ mit heutigem Datum.</p>
+      <div class="knoepfe">
+        <button class="knopf" data-aktion="gebuehr-speichern">Speichern</button>
+        <button class="knopf zweit" data-aktion="gebuehr-abbrechen">Abbrechen</button>
+      </div>
+    </div>
   </section>
 
   <!-- Deine Angaben: Zahlen aus Unterlagen (vom Start-Hinweis oder vom Consultant aus) -->
@@ -1660,7 +1685,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-19.1043'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-19.1111'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -3876,7 +3901,7 @@ function sparplaeneAnzeigen() {
     const li = document.createElement('li');
     li.innerHTML = `<span class="name"><span class="n"></span><small></small></span><span class="wert">${geld(p.sparplan.betrag)}<small>am ${p.sparplan.tag}.</small></span>`;
     li.querySelector('.n').textContent = p.name;
-    li.querySelector('.name small').textContent = p.depot;
+    li.querySelector('.name small').textContent = depotName(p.depot);
     alle.appendChild(li);
   }
 }
@@ -5170,7 +5195,7 @@ function detailAnzeigen(posId) {
   // Anteil am ganzen Depot (ohne Positionsfilter)
   const depotWert = bewertung().wert;
   document.getElementById('detail-depot').textContent =
-    `${p.depot}${depotWert ? ` · ${zahl((wert / depotWert) * 100, 1)} % deines Depots` : ''}`;
+    `${depotName(p.depot)}${depotWert ? ` · ${zahl((wert / depotWert) * 100, 1)} % deines Depots` : ''}`;
   const zeilen = [
     [`Kurs${k.datum ? ` · ${deDatum(k.datum).slice(0, 6)}` : ''}`, k.eur < 1 ? `${zahl(k.eur, 4)} €` : eur.format(k.eur)], // Pennystock: mehr Nachkommastellen
     ['Zum Vortag', k.vorherEur ? pct((k.eur / k.vorherEur - 1) * 100) : '–', k.vorherEur ? k.eur - k.vorherEur : 0],
@@ -5759,6 +5784,14 @@ function vertragDetail(h) {
 
 // ---------- Verkaufen: Gebühren je Depot, frei verkaufbarer Teil, Freibetrag-Plan ----------
 // Gebühren aus rente.hebel.depotKosten (eigene Abrechnungen): Order-, Verkaufs- und Kaufkosten (z. B. Ausgabeaufschlag)
+// Angezeigter Name eines Depots: selbst gewählt (Gebühren je Depot → Name), sonst wie das Konto unter Kapitalerträge,
+// sonst die interne Kennung. Die Kennung (p.depot) bleibt in den Daten gleich – Steuerwerte, Aufträge, Sicherungen gelten weiter.
+function depotName(kennung) {
+  const d = (hebelAngaben().depotKosten || {})[kennung];
+  if (d && d.name) return d.name;
+  const k = ((daten.haushalt && daten.haushalt.konten) || []).find((y) => y.quelle === `depot:${kennung}`);
+  return (k && k.name) || kennung;
+}
 function orderKosten(d, betrag) {
   return (d.grund || d.prozent ? Math.min(d.max || Infinity, Math.max(d.min || 0, (d.grund || 0) + (betrag * (d.prozent || 0)) / 100)) : 0) + (d.handelsplatz || 0);
 }
@@ -5873,7 +5906,7 @@ function verkaufAnzeigen(posId) {
   const teilweise = x.wert < v.gesamt - 0.005;
   document.getElementById('vk-titel').textContent = `${p.name} verkaufen`;
   document.getElementById('vk-zurueck-text').textContent = p.name.length > 22 ? 'Zurück' : p.name;
-  document.getElementById('vk-unter').textContent = `${p.depot} · ${teilweise ? 'nur der frei verkaufbare Teil' : 'alles zum heutigen Kurs'}`;
+  document.getElementById('vk-unter').textContent = `${depotName(p.depot)} · ${teilweise ? 'nur der frei verkaufbare Teil' : 'alles zum heutigen Kurs'}`;
   document.getElementById('vk-netto').innerHTML = betragHTML(x.wert > 0 ? v.netto : 0);
   document.getElementById('vk-netto-unter').textContent = !(x.wert > 0) ? 'Noch nichts frei verkaufbar – alle Käufe sind noch in der Haltefrist.'
     : `Von ${geld(x.wert)} gehen ${v.gebuehren != null ? `≈ ${geld(v.gebuehren)}` : 'noch unbekannte'} Gebühren und ${v.steuer != null ? `≈ ${geld(v.steuer)}` : 'vielleicht'} Steuer ab.`;
@@ -5911,12 +5944,12 @@ function verkaufAnzeigen(posId) {
   if (art !== 'Krypto' && v.imFreibetrag > 0) {
     const s = freistellungStellen(jahr, false).find((y) => y.id === `depot:${p.depot}`);
     const luecke = s && s.abzug ? Math.min(v.imFreibetrag, Math.max(0, s.bedarf + v.imFreibetrag - s.beantragt)) : 0;
-    if (luecke >= 1) beachte.push(`Freistellungsauftrag bei ${p.depot}: ${s.beantragt ? geld(s.beantragt) : 'keiner eingetragen'}. Reicht er nicht, zieht die Bank erst ≈ ${geld(luecke * ABGELTUNG)} Steuer ab – zurück gibt es das mit der Steuererklärung. Eintragen unter Menü → Steuer & Kapitalerträge.`);
+    if (luecke >= 1) beachte.push(`Freistellungsauftrag bei ${depotName(p.depot)}: ${s.beantragt ? geld(s.beantragt) : 'keiner eingetragen'}. Reicht er nicht, zieht die Bank erst ≈ ${geld(luecke * ABGELTUNG)} Steuer ab – zurück gibt es das mit der Steuererklärung. Eintragen unter Menü → Steuer & Kapitalerträge.`);
     beachte.push('Der freie Sparerpauschbetrag gilt für alle Verkäufe des Jahres zusammen – auch für den Freibetrag-Plan im Consultant.');
   }
   if (art !== 'Krypto' && x.wert > 0) beachte.push('Gerechnet ist der Verkauf von allem. Verkaufst du nur einen Teil, gehen die ältesten Anteile zuerst – die haben meist mehr Gewinn je Euro.');
   if (fonds && v.gewinn > 0) beachte.push('Schon versteuerte Vorabpauschalen senken den Gewinn beim Verkauf noch etwas – hier nicht abgezogen.');
-  if (!d) beachte.push(`Für ${p.depot} sind noch keine Gebühren hinterlegt – sie fehlen in der Rechnung.`);
+  if (!d) beachte.push(`Für ${depotName(p.depot)} sind noch keine Gebühren hinterlegt – sie fehlen in der Rechnung.`);
   document.getElementById('vk-beachte').innerHTML = beachte.map((t) => `<li>${t}</li>`).join(''); // feste Texte mit Zahlen
   zeige('ansicht-verkauf');
 }
@@ -6040,7 +6073,7 @@ function befunde() {
       detail: {
         warum: 'Bis zum Sparerpauschbetrag sind Gewinne steuerfrei – aber nur im jeweiligen Jahr, der Rest verfällt am 31.12. Verkaufst du Anteile mit Gewinn und legst das Geld sofort wieder an, ändert sich am Depot fast nichts. Nur dein Einstandskurs steigt: Beim späteren Verkauf ist der steuerpflichtige Gewinn kleiner. Der Haken: Die Gebühren sind heute sicher weg – dein Depot wird dadurch kleiner. Die Steuerersparnis kommt erst beim späteren Verkauf und nur, wenn dann Steuer anfiele. Deshalb plant die App nur Verkäufe, bei denen die Gebühren höchstens ein Drittel der Ersparnis fressen.',
         zahlen: [['Noch frei bis 31.12.', geldRund(rest)], ['Verkaufen und wieder anlegen', ''],
-          ...plan.map((x) => [x.p.name + (x.etf ? (dk[x.p.depot].wiederkaufAnderswo ? ` → im ${etfDepot} wieder anlegen` : ' → als breiter ETF') : ''), `≈\u00a0${geldRund(x.verkauf)} · Kosten ${geld(x.kosten)} (${zahl(x.anteilKosten * 100, 0)}\u00a0% der Ersparnis)`]),
+          ...plan.map((x) => [x.p.name + (x.etf ? (dk[x.p.depot].wiederkaufAnderswo ? ` → im Depot ${depotName(etfDepot)} wieder anlegen` : ' → als breiter ETF') : ''), `≈\u00a0${geldRund(x.verkauf)} · Kosten ${geld(x.kosten)} (${zahl(x.anteilKosten * 100, 0)}\u00a0% der Ersparnis)`]),
           ['Gewinn, der steuerfrei wird', `≈\u00a0${geldRund(gewinn)}`],
           ['Gebühren, Aufschläge und Kursspanne – heute sicher weg', `−\u00a0${geld(kosten)}`],
           ['Steuer, die später wegfällt – nur, wenn dann Steuer anfiele', `bis ≈\u00a0${geldRund(gewinn * ABGELTUNG)}`],
@@ -6048,7 +6081,7 @@ function befunde() {
           ['Vorteil netto', `höchstens ≈\u00a0${geldRund(netto)}`],
           ...(jahreBisRente() >= 2 ? [[`Gebühren, wenn du das jedes Jahr bis ${(rentenbeginn() || heute()).getFullYear()} machst`, `≈\u00a0${geldRund(kosten * jahreBisRente())}`]] : [])],
         tun: [...plan.map((x) => `<b>${x.p.name}:</b> für ≈\u00a0${geldRund(x.verkauf)} verkaufen und ${!x.etf ? 'sofort wieder kaufen – gleicher Betrag, gleicher Handelsplatz, gleicher Tag.'
-            : dk[x.p.depot].wiederkaufAnderswo ? `den Erlös im ${etfDepot} wieder anlegen.` : `den Erlös als breiten ETF im ${etfDepot} anlegen – spart den Ausgabeaufschlag und senkt die laufenden Kosten.`}`),
+            : dk[x.p.depot].wiederkaufAnderswo ? `den Erlös im Depot ${depotName(etfDepot)} wieder anlegen.` : `den Erlös als breiten ETF im Depot ${depotName(etfDepot)} anlegen – spart den Ausgabeaufschlag und senkt die laufenden Kosten.`}`),
           '<b>Bis Mitte Dezember:</b> Die Abrechnung muss noch im alten Jahr gebucht werden.',
           '<b>Jedes Jahr wiederholen</b>, solange der Freibetrag nicht von Zinsen und Dividenden aufgebraucht wird.'],
         beachte: [...[...new Set(gesperrt.map((g) => g.p))].map((p) => {
@@ -6057,7 +6090,7 @@ function befunde() {
           }),
           ...[...new Set(plan.map((x) => dk[x.p.depot].hinweis).filter(Boolean))],
           ...lohntNicht.map((x) => `${x.p.name}: geprüft, lohnt sich nicht – die Gebühren (≈\u00a0${geld(x.kosten)}) würden ${zahl(x.anteilKosten * 100, 0)}\u00a0% der Steuerersparnis fressen.`),
-          ...ohneKosten.map((x) => `${x.p.name} (${x.p.depot}): noch ohne Gebühren gerechnet – fehlen mir noch.`),
+          ...ohneKosten.map((x) => `${x.p.name} (${depotName(x.p.depot)}): noch ohne Gebühren gerechnet – fehlen mir noch.`),
           ...(krypto ? ['Bitcoin zählt nicht zum Sparerpauschbetrag: Gewinne sind nach einem Jahr Haltedauer ohnehin steuerfrei, davor gilt eine eigene Freigrenze von 1.000 € – ein Wiederkauf würde die Jahresfrist neu starten.'] : []),
           'Gerechnet mit den Gebühren unter Menü → Meine Daten → Gebühren je Depot – vor dem Handeln kurz im Preisverzeichnis prüfen.',
           'Der Vorteil kommt erst, wenn du später verkaufst. Verkaufst du in der Rente nur kleine Beträge im Freibetrag, fällt dort ohnehin wenig Steuer an.',
@@ -6197,15 +6230,99 @@ function gebuehrenAnzeigen() {
   const depots = [...new Set(daten.positionen.map((p) => p.depot))];
   const ul = document.getElementById('gb-liste');
   ul.innerHTML = '';
+  document.getElementById('gb-formular').hidden = true;
   for (const name of depots) {
     const d = dk[name];
     const li = document.createElement('li');
+    li.className = 'tippbar';
+    li.dataset.gebuehrDepot = name;
     li.innerHTML = '<span class="name"><span class="n"></span><small></small></span>';
-    li.querySelector('.n').textContent = name;
+    li.querySelector('.n').textContent = depotName(name);
     li.querySelector('small').textContent = d ? `${gebuehrText(d)}${d.quelle ? ` – Quelle: ${d.quelle.replace(/^[^:]*:\s*/, '')}` : ''}` : 'Noch keine Gebühren hinterlegt';
     ul.appendChild(li);
   }
   zeige('ansicht-gebuehren');
+}
+
+// Gebühren eines Depots bearbeiten (Formular unter der Liste)
+let gebuehrDepot = null;
+function gebuehrBearbeiten(kennung) {
+  gebuehrDepot = kennung;
+  const d = (hebelAngaben().depotKosten || {})[kennung] || {};
+  const feld = (id, v) => { document.getElementById(id).value = v ? zahl(v, 2).replace(/,00$/, '') : ''; };
+  document.getElementById('gb-titel').textContent = depotName(kennung);
+  document.getElementById('gb-name').value = depotName(kennung);
+  feld('gb-grund', d.grund); feld('gb-prozent', d.prozent); feld('gb-min', d.min); feld('gb-max', d.max);
+  feld('gb-boerse', d.handelsplatz); feld('gb-halte', d.haltejahre);
+  // Fonds mit eigenen Kauf-/Verkaufskosten (z. B. Ausgabeaufschlag): je Position
+  const box = document.getElementById('gb-positionen');
+  box.innerHTML = '';
+  const fonds = daten.positionen.filter((p) => p.depot === kennung && (['ETF', 'Fonds'].includes(anlageart(p)) || (d.positionen || {})[p.id]));
+  const mitPos = d.positionen && Object.keys(d.positionen).length;
+  document.getElementById('gb-felder').hidden = !!mitPos && !d.grund && !d.prozent && !d.handelsplatz;
+  if (mitPos || (fonds.length && !d.grund && !d.prozent)) {
+    for (const p of fonds) {
+      const k = (d.positionen || {})[p.id] || {};
+      const div = document.createElement('div');
+      div.className = 'raster';
+      div.style.marginTop = '12px';
+      div.innerHTML = '<div><label class="feldname"></label><input type="text" inputmode="decimal" data-gb-kauf></div><div><label class="feldname">Verkauf (%)</label><input type="text" inputmode="decimal" data-gb-verkauf></div>';
+      div.querySelector('label').textContent = `${p.name}: Kauf (%)`;
+      div.querySelector('[data-gb-kauf]').dataset.gbKauf = p.id;
+      div.querySelector('[data-gb-verkauf]').dataset.gbVerkauf = p.id;
+      div.querySelector('[data-gb-kauf]').value = k.kauf ? zahl(k.kauf, 2) : '';
+      div.querySelector('[data-gb-verkauf]').value = k.verkauf ? zahl(k.verkauf, 2) : '';
+      box.append(div);
+    }
+  }
+  gebuehrBeispiel();
+  const fm = document.getElementById('gb-formular');
+  fm.hidden = false;
+  fm.oninput = gebuehrBeispiel;
+  fm.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+// Eingaben → Gebühren-Objekt (bestehende Zusatzangaben wie Hinweis, ETF-Depot, Spanne bleiben erhalten)
+function gebuehrEingaben() {
+  const alt = (hebelAngaben().depotKosten || {})[gebuehrDepot] || {};
+  const z = (id) => { const t = document.getElementById(id).value.trim(); return t ? parseZahl(t) : 0; };
+  const d = { ...alt };
+  for (const [k, id] of [['grund', 'gb-grund'], ['prozent', 'gb-prozent'], ['min', 'gb-min'], ['max', 'gb-max'], ['handelsplatz', 'gb-boerse'], ['haltejahre', 'gb-halte']]) {
+    const v = z(id);
+    if (!(v >= 0)) return { fehler: 'Bitte nur Zahlen eintragen, z. B. 4,95.' };
+    if (v > 0) d[k] = v; else delete d[k];
+  }
+  const pos = {};
+  for (const el of document.querySelectorAll('[data-gb-kauf]')) {
+    const id = el.dataset.gbKauf, kauf = el.value.trim() ? parseZahl(el.value) : 0;
+    const vEl = document.querySelector(`[data-gb-verkauf="${id}"]`), verkauf = vEl.value.trim() ? parseZahl(vEl.value) : 0;
+    if (!(kauf >= 0) || !(verkauf >= 0)) return { fehler: 'Bitte nur Zahlen eintragen, z. B. 5 oder 0,45.' };
+    if (kauf || verkauf) pos[id] = { kauf, verkauf };
+  }
+  if (Object.keys(pos).length) d.positionen = pos; else delete d.positionen;
+  const name = document.getElementById('gb-name').value.trim().slice(0, 30);
+  if (name && name !== gebuehrDepot) d.name = name; else delete d.name;
+  return { d };
+}
+function gebuehrBeispiel() {
+  const e = gebuehrEingaben(), el = document.getElementById('gb-beispiel');
+  if (e.fehler) { el.textContent = e.fehler; return; }
+  // Beispiel mit 700 €: Kauf und Verkauf; bei Fonds mit eigenen Sätzen für den ersten Fonds
+  const p = daten.positionen.find((y) => y.depot === gebuehrDepot && (e.d.positionen || {})[y.id]) || {};
+  el.innerHTML = '';
+  const fett = (t) => { const b = document.createElement('b'); b.textContent = t; return b; };
+  el.append(`Beispiel mit 700 €${p.name ? ` (${p.name})` : ''}: Kauf kostet `, fett(geld(kaufKosten(e.d, p, 700))), ', Verkauf ', fett(geld(verkaufKosten(e.d, p, 700))),
+    e.d.spanne ? ` – inkl. ≈ ${zahl(e.d.spanne, 2)} % Kursspanne (Unterschied zwischen Kauf- und Verkaufskurs)` : '', '.');
+}
+function gebuehrSpeichern() {
+  const e = gebuehrEingaben();
+  if (e.fehler) { alert(e.fehler); return; }
+  daten.rente = daten.rente || {};
+  const h = (daten.rente.hebel = daten.rente.hebel || {});
+  h.depotKosten = h.depotKosten || {};
+  h.depotKosten[gebuehrDepot] = { ...e.d, quelle: `${gebuehrDepot}: deine Angabe, Stand ${deDatum(isoDatum(heute()))}` };
+  speichern();
+  gebuehrenAnzeigen();
+  toast('Gebühren gespeichert.');
 }
 
 // Startseite: wichtigster offener Punkt mit Eurobetrag, der nichts kostet – öffnet dessen Detailseite
@@ -6377,13 +6494,13 @@ function steuerPosten(jahr) {
 // Mit Quelle rechnet die App selbst, ohne Quelle trägst du die Erträge ein. Was in der Liste fehlt, hängt die App an.
 const ST_GRUPPEN = { giro: 'Girokonto', tg: 'Tagesgeld', depot: 'Depots', kinder: 'Altersvorsorge Depots Kinder' };
 function haushaltKonten(jahr) {
-  const liste = ((daten.haushalt && daten.haushalt.konten) || []).filter((k) => !k.seit || k.seit <= jahr).map((k) => ({ ...k }));
+  const liste = ((daten.haushalt && daten.haushalt.konten) || []).filter((k) => !k.seit || k.seit <= jahr).map((k) => ({ ...k, ...(k.quelle && k.quelle.startsWith('depot:') ? { name: depotName(k.quelle.slice(6)) } : {}) }));
   const da = new Set(liste.map((k) => k.quelle).filter(Boolean));
   for (const k of tgKonten()) {
     if (!da.has(`tg:${k.id}`) && (!k.geschlossen || String(k.geschlossen) >= `${jahr}-01-01`)) liste.push({ id: `tg:${k.id}`, gruppe: 'tg', name: k.bank, quelle: `tg:${k.id}` });
   }
   for (const d of new Set(daten.positionen.filter((p) => anlageart(p) !== 'Krypto').map((p) => p.depot))) {
-    if (!da.has(`depot:${d}`)) liste.push({ id: `depot:${d}`, gruppe: 'depot', name: d, quelle: `depot:${d}` });
+    if (!da.has(`depot:${d}`)) liste.push({ id: `depot:${d}`, gruppe: 'depot', name: depotName(d), quelle: `depot:${d}` });
   }
   return liste;
 }
@@ -6426,7 +6543,7 @@ function freistellungStellen(jahr, mitPlan = true) {
     if (!stellen.has(id)) stellen.set(id, { id, name, bedarf: 0, plan: 0, abzug: true, beantragt: ((daten.freistellung || {})[id]) || 0 });
     return stellen.get(id);
   };
-  for (const p of daten.positionen) if (anlageart(p) !== 'Krypto') stelle(`depot:${p.depot}`, p.depot);
+  for (const p of daten.positionen) if (anlageart(p) !== 'Krypto') stelle(`depot:${p.depot}`, depotName(p.depot));
   const bankVon = (k) => { const s = stelle(`bank:${k.bank}`, k.bank); if (!k.steuer) s.abzug = false; return s; }; // 0 oder leer = ohne Steuerabzug (wie bei den Erträgen)
   for (const k of tgAktiv()) bankVon(k);
   // selbst eingetragene Konten: eigener Auftrag oder gemeinsam mit einem anderen Konto (fsaMit)
@@ -6442,13 +6559,13 @@ function freistellungStellen(jahr, mitPlan = true) {
     if (art === 'tg') { const k = tgKonten().find((y) => y.id === id); if (k) s = bankVon(k); }
     else if (art === 'konto') { const k = konten.find((y) => y.id === id); if (k) s = stellen.get(kontoStelle(k)); }
     else if (art === 'verkauf' || art === 'sonst') s = stelle(`depot:${id}`, id);
-    else { const p = daten.positionen.find((y) => y.id === id); if (p) s = stelle(`depot:${p.depot}`, p.depot); }
+    else { const p = daten.positionen.find((y) => y.id === id); if (p) s = stelle(`depot:${p.depot}`, depotName(p.depot)); }
     if (s) s.bedarf += (x.betrag || 0) * x.anteil;
   }
   if (mitPlan && jahr === heute().getFullYear()) {
     const b = befunde().find((y) => y.schluessel === `freibetrag:${jahr}`);
     if (b && b.plan && (befundStatus(b) || {}).status !== 'nein') {
-      for (const x of b.plan) { const s = stelle(`depot:${x.p.depot}`, x.p.depot); s.plan += x.gewinn; s.bedarf += x.gewinn; }
+      for (const x of b.plan) { const s = stelle(`depot:${x.p.depot}`, depotName(x.p.depot)); s.plan += x.gewinn; s.bedarf += x.gewinn; }
     }
   }
   for (const s of stellen.values()) if (s.beantragt > 0) s.abzug = true; // eingetragener Auftrag: die Bank zieht also Steuer ab
@@ -6612,7 +6729,7 @@ function ueberschreibenErfassen(schluessel) {
   const depot = schluessel.slice('ueberschrieben:'.length);
   const k = haushaltKonten(steuerAnsichtJahr).find((y) => y.quelle === `depot:${depot}`);
   const z = (daten.steuer && daten.steuer[steuerAnsichtJahr]) || {};
-  const text = prompt(`${k ? k.name : depot}: Kapitalerträge ${steuerAnsichtJahr} laut Bank (€)\n\nIm Online-Banking beim Freistellungsauftrag unter „verbraucht“ oder „verwendet“. Der Wert gilt statt der Rechnung der App – der Unterschied steht als „Abweichung laut Bank“.\nLeer lassen = nur die Rechnung der App.`, z[schluessel] ? zahl(z[schluessel].betrag, 2) : '');
+  const text = prompt(`${depotName(depot)}: Kapitalerträge ${steuerAnsichtJahr} laut Bank (€)\n\nIm Online-Banking beim Freistellungsauftrag unter „verbraucht“ oder „verwendet“. Der Wert gilt statt der Rechnung der App – der Unterschied steht als „Abweichung laut Bank“.\nLeer lassen = nur die Rechnung der App.`, z[schluessel] ? zahl(z[schluessel].betrag, 2) : '');
   if (text == null) return;
   daten.steuer = daten.steuer || {};
   const jahr = (daten.steuer[steuerAnsichtJahr] = daten.steuer[steuerAnsichtJahr] || {});
@@ -7140,7 +7257,7 @@ function positionenAnzeigen() {
     li.dataset.pos = p.id;
     li.innerHTML = '<span class="name"><span class="n"></span><small></small></span><span class="wert"></span>';
     li.querySelector('.n').textContent = p.name;
-    li.querySelector('small').textContent = `${p.depot} · ${stueckText(p.stueck, p.quelle === 'coingecko' ? 8 : p.stueck < 1000 ? 4 : 2)} Stück`;
+    li.querySelector('small').textContent = `${depotName(p.depot)} · ${stueckText(p.stueck, p.quelle === 'coingecko' ? 8 : p.stueck < 1000 ? 4 : 2)} Stück`;
     li.querySelector('.wert').textContent = k ? geld(aktuellerBestand(p, k).stueck * k.eur) : '–';
     liste.appendChild(li);
   }
@@ -7153,7 +7270,7 @@ function positionAnzeigen(id) {
   const p = daten.positionen.find((x) => x.id === id);
   if (!p) return positionenAnzeigen();
   document.getElementById('pos-name').textContent = p.name;
-  document.getElementById('pos-unter').textContent = `${p.depot} · ${stueckText(p.stueck, p.quelle === 'coingecko' ? 8 : 4)} Stück · ${geld(p.investiert)} investiert`;
+  document.getElementById('pos-unter').textContent = `${depotName(p.depot)} · ${stueckText(p.stueck, p.quelle === 'coingecko' ? 8 : 4)} Stück · ${geld(p.investiert)} investiert`;
   document.getElementById('kauf-formular').hidden = true;
   document.getElementById('kauf-neu-knopf').hidden = false;
 
@@ -8289,6 +8406,8 @@ document.addEventListener('click', (e) => {
   if (sj) { steuerAnsichtJahr = Number(sj); steuerAnzeigen(); return; }
   const stk = e.target.closest('[data-st-konto]')?.dataset.stKonto;
   if (stk) { stOffen = stOffen === stk ? null : stk; steuerNeuZeichnen(); return; }
+  const gbd = e.target.closest('[data-gebuehr-depot]')?.dataset.gebuehrDepot;
+  if (gbd) { gebuehrBearbeiten(gbd); return; }
   const vkb = e.target.closest('[data-verkauf-buchung]')?.dataset.verkaufBuchung;
   if (vkb) { verkaufLoeschen(vkb); return; }
   const sp = e.target.closest('[data-steuer-posten]')?.dataset.steuerPosten;
@@ -8391,6 +8510,8 @@ document.addEventListener('click', (e) => {
     consultant: () => reiterZeigen('ansicht-checkup'),
     'rt-depot-zeilen': () => { rtDepotOffen = !rtDepotOffen; document.querySelectorAll('#rt-saeulen .rt-einzel').forEach((li) => { li.hidden = !rtDepotOffen; }); },
     gebuehren: gebuehrenAnzeigen,
+    'gebuehr-speichern': gebuehrSpeichern,
+    'gebuehr-abbrechen': () => { document.getElementById('gb-formular').hidden = true; },
     nachrichten: () => { nachrichtenAnzeigen(); nachrichtenHolen().then(() => { if (!document.getElementById('ansicht-nachrichten').hidden) nachrichtenAnzeigen(); }).catch(() => {}); },
     'nachrichten-schalter': nachrichtenSchalter,
     'nachricht-loeschen': nachrichtLoeschen,
