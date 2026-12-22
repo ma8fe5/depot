@@ -1429,7 +1429,7 @@
         <div class="st-abgleich-kopf"><b id="st-abgleich-stand"></b><div class="rt-zielbalken" id="st-abgleich-balken"><i></i></div></div>
         <ul class="liste st-abgleich" id="st-abgleich"></ul>
       </div>
-      <p class="unter" style="margin: -4px 18px 12px; font-size: 13px">Zeile antippen → Auftrag und Beträge ändern. „Stimmt“ = so steht es im Online-Banking. Jede Bank fragt die App nach 3 Monaten wieder.</p>
+      <p class="unter" style="margin: -4px 18px 12px; font-size: 13px">Zeile antippen → Auftrag und Beträge ändern. Wer einträgt, hat abgeglichen. „Stimmt“ nur, wenn sich nichts geändert hat. Jede Bank fragt die App nach 3 Monaten wieder.</p>
     </div>
     <p class="fuss" id="st-fuss"></p>
   </section>
@@ -1698,7 +1698,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-19.1223'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1027'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6712,6 +6712,7 @@ function freistellungErfassen(id) {
     if (!(betrag >= 0)) { alert('Bitte einen Betrag in Euro eintragen, z. B. 1.000.'); return; }
     daten.freistellung[id] = betrag;
   }
+  daten.fsaGeprueft = { ...(daten.fsaGeprueft || {}), [id]: new Date().toISOString() }; // eingetragen = mit der Bank abgeglichen
   speichern();
   steuerNeuZeichnen();
 }
@@ -6804,7 +6805,14 @@ function fsaAbgleich() {
   return freistellungStellen(jahr, false).filter((st) => st.abzug).map((st) => {
     const zz = zeilen.filter((z) => z.stelle && z.stelle.id === st.id);
     const andere = zz.map((z) => z.k.name).filter((n) => n !== st.name);
-    const datum = geprueft[st.id] || null;
+    // abgeglichen = „Stimmt“ getippt, Auftrag eingetragen (fsaGeprueft) oder ein Bankwert eingetragen („verwendet“ /
+    // Durch Nutzer überschrieben, je mit Datum) – das Neueste zählt; wer einträgt, hat abgeglichen
+    const eintraege = (daten.steuer || {})[jahr] || {};
+    const daten2 = [geprueft[st.id], ...zz.map((z) => {
+      const e = z.k.quelle ? (z.k.quelle.startsWith('depot:') ? eintraege[`ueberschrieben:${z.k.quelle.slice(6)}`] : null) : eintraege[`konto:${z.k.id}`];
+      return e && e.datum;
+    })].filter(Boolean).map((d) => new Date(d.length === 10 ? d + 'T12:00:00' : d)).filter((d) => !isNaN(d) && d <= new Date());
+    const datum = daten2.length ? new Date(Math.max(...daten2)).toISOString() : null;
     const tage = datum ? (Date.now() - new Date(datum)) / 864e5 : Infinity;
     return {
       id: st.id, name: andere.length ? `${st.name} (mit ${andere.join(', ')})` : st.name, kurz: st.name, konto: zz[0] ? zz[0].k.id : null,
