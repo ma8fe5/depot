@@ -1714,7 +1714,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-22.1141'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1148'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6614,9 +6614,18 @@ function kontenZeilen(jahr, u) {
     const ertrag = bekannt.length ? bekannt.reduce((s, x) => s + x.betrag * x.anteil, 0) : posten.length ? null : 0;
     return { k, posten, ertrag, luecke: posten.some((x) => x.betrag == null), stelle: stellen.get(kontoStelle(k)) || null };
   });
+  for (const z of zeilen) z.geteilt = z.stelle ? zeilen.filter((y) => y.stelle === z.stelle) : [];
+  // Ein Freistellungsauftrag gilt je Bank: der Bankwert („verwendet“) eines Kontos umfasst alle Konten unter demselben
+  // Auftrag. Konten ohne eigene Zahlen sind darin enthalten – kein Fragezeichen, nicht doppelt zählen.
+  const eintraege = (daten.steuer || {})[jahr] || {};
+  const bankwert = (z) => (z.k.quelle && z.k.quelle.startsWith('depot:') ? eintraege[`ueberschrieben:${z.k.quelle.slice(6)}`] : eintraege[`konto:${z.k.id}`]);
+  for (const z of zeilen) {
+    if (z.ertrag != null && !z.luecke) continue;
+    const traeger = z.geteilt.find((y) => y !== z && bankwert(y));
+    if (traeger && !bankwert(z)) { z.enthaltenIn = traeger.k.name; z.luecke = false; }
+  }
   for (const z of zeilen) {
     const s = z.stelle;
-    z.geteilt = s ? zeilen.filter((y) => y.stelle === s) : [];
     if (!s || !s.abzug) z.auftrag = 'ohne';
     else if (!(daten.freistellung && s.id in daten.freistellung)) z.auftrag = 'unbekannt';
     else if (s.bedarf - s.beantragt >= 1) z.auftrag = 'knapp';
@@ -6663,8 +6672,8 @@ function kontenZeichnen(jahr, u) {
   for (const [g, titel] of Object.entries(ST_GRUPPEN)) {
     const gz = zeilen.filter((z) => (ST_GRUPPEN[z.k.gruppe] ? z.k.gruppe : 'depot') === g);
     if (!gz.length) continue;
-    const bekannt = gz.filter((z) => z.ertrag != null).reduce((s, z) => s + z.ertrag, 0), luecke = gz.some((z) => z.ertrag == null);
-    const summe = gz.every((z) => z.ertrag == null) ? '? €' : `${geld(bekannt)}${luecke ? ' + ?' : ''}`;
+    const bekannt = gz.filter((z) => z.ertrag != null).reduce((s, z) => s + z.ertrag, 0), luecke = gz.some((z) => z.ertrag == null && !z.enthaltenIn);
+    const summe = gz.every((z) => z.ertrag == null && z.enthaltenIn) ? '–' : gz.every((z) => z.ertrag == null) ? '? €' : `${geld(bekannt)}${luecke ? ' + ?' : ''}`;
     neu(`<span>${titel}</span><span>${summe}</span>`, 'st-gruppe');
     for (const z of gz) {
       const stern = z.geteilt.length > 1 ? sterne.get(z.stelle.id).zeichen : '';
@@ -6677,7 +6686,7 @@ function kontenZeichnen(jahr, u) {
         'ok?': `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}${abgleich ? marke : ''}`,
         ok: `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}${marke}`,
       }[z.auftrag];
-      const li = neu(`<span class="name"><span class="n"></span></span><span class="st-ertrag">${z.ertrag == null ? '<span class="offen">?</span>' : geld(z.ertrag)}</span><span class="st-auftrag">${auftrag}</span>`, 'tippbar');
+      const li = neu(`<span class="name"><span class="n"></span></span><span class="st-ertrag">${z.ertrag == null ? (z.enthaltenIn ? '<span class="unter">–</span>' : '<span class="offen">?</span>') : geld(z.ertrag)}</span><span class="st-auftrag">${auftrag}</span>`, 'tippbar');
       li.dataset.stKonto = z.k.id;
       li.querySelector('.n').textContent = z.k.name;
       if (stOffen === z.k.id) kontoDetails(z, neu, ab);
@@ -6699,7 +6708,8 @@ function kontoDetails(z, neu, ab = null) {
     return li;
   };
   const zeichen = (x) => (x.bestaetigt != null ? ' <span class="pos">✓</span>' : '');
-  for (const x of z.posten) {
+  if (z.enthaltenIn) zeile('Erträge', '', `<small>in ${z.enthaltenIn.replace(/[<>&]/g, '')} enthalten</small>`, null);
+  for (const x of z.enthaltenIn ? [] : z.posten) {
     if (x.schluessel.startsWith('sonst:')) continue; // steht als Satz unter „Laut Bank verwendet“
     const name = x.schluessel.startsWith('verkauf:') ? 'Gewinn aus Verkauf' : x.name;
     const wert = x.steuerfrei ? `<small>${x.betrag != null ? geld(x.betrag) : '–'} · zählt nicht</small>`
@@ -6864,7 +6874,7 @@ function fsaAbgleich() {
       id: st.id, name: andere.length ? `${st.name} (mit ${andere.join(', ')})` : st.name, kurz: st.name, konto: zz[0] ? zz[0].k.id : null,
       beantragt: st.beantragt, verwendet: st.bedarf,
       auftragFehlt: !(daten.freistellung && st.id in daten.freistellung),
-      luecke: zz.some((z) => z.ertrag == null || z.luecke),
+      luecke: zz.some((z) => (z.ertrag == null && !z.enthaltenIn) || z.luecke),
       datum, offen: tage > FSA_PRUEFEN_TAGE,
     };
   });
