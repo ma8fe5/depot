@@ -1714,7 +1714,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-22.1111'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1117'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6730,7 +6730,8 @@ function kontoDetails(z, neu, ab = null) {
   if (!ab || !s.abzug) return;
   const la = neu('<span class="name"><span class="n">Online-Banking abgleichen</span><small></small></span><span class="wert"></span>', 'st-unter st-schlank');
   if (ab.offen && !ab.auftragFehlt) {
-    la.querySelector('small').textContent = 'Auftrag und „verwendet“ wie bei der Bank?';
+    // „verwendet“ zeigen nur manche Banken (Depots); sonst nur den Auftrag vergleichen (z. B. Revolut: „zu befreiender Betrag“)
+    la.querySelector('small').textContent = z.k.quelle && z.k.quelle.startsWith('depot:') ? 'Auftrag (und „verwendet“, falls angezeigt) wie bei der Bank?' : 'Betrag des Auftrags wie bei der Bank?';
     la.querySelector('.wert').innerHTML = `<button class="st-stimmt" data-fsa-stimmt="${s.id.replace(/"/g, '&quot;')}">Stimmt</button>`;
   } else if (ab.offen) {
     la.querySelector('small').textContent = 'erst den Freistellungsauftrag eintragen';
