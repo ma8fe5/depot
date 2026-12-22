@@ -516,6 +516,10 @@
   .entw-kopf .chips { margin: 0; }
   .entw-kopf .chip { min-width: 40px; justify-content: center; }
   .st-pruef { margin-top: 10px; }
+  .wpn-suche { display: flex; gap: 8px; }
+  .wpn-suche input { flex: 1; min-width: 0; }
+  .wpn-suche .knopf { flex: 0 0 auto; margin: 0; }
+  #wpn-treffer li.gewaehlt { box-shadow: inset 3px 0 0 var(--akzent); }
   .st-abgleich-kopf { padding: 14px 18px 10px; font-size: 15px; }
   .st-abgleich-kopf .rt-zielbalken { margin-top: 8px; }
   .st-abgleich li { gap: 10px; }
@@ -1504,6 +1508,40 @@
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
     <div class="titel"><h1>Positionen</h1><div class="unterzeile">Käufe erfassen und Angaben je Position pflegen.</div></div>
     <div class="karte liste-karte"><ul id="positionen-liste" class="liste"></ul></div>
+    <div class="knoepfe"><button class="knopf breit" data-aktion="wp-neu">+ Wertpapier hinzufügen</button></div>
+  </section>
+
+  <!-- Neues Wertpapier: Depot, Wertpapier, erster Kauf -->
+  <section id="ansicht-wp-neu" class="ansicht" hidden>
+    <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
+    <div class="titel"><h1>Wertpapier hinzufügen</h1><div class="unterzeile">Für ein Wertpapier, das in diesem Depot noch nicht in der App steht. Weitere Käufe dann wie gewohnt über „Kauf erfassen“.</div></div>
+    <div class="abschnitt">1 · In welchem Depot?</div>
+    <div class="karte">
+      <select id="wpn-depot"></select>
+      <div id="wpn-neu-feld" hidden style="margin-top: 12px"><label class="feldname">Name des neuen Depots</label><input type="text" id="wpn-depot-name" maxlength="30" placeholder="z. B. Trade Republic"></div>
+    </div>
+    <div class="abschnitt">2 · Welches Wertpapier?</div>
+    <div class="karte">
+      <div class="wpn-suche"><input type="text" id="wpn-suche" placeholder="Name, ISIN oder WKN" enterkeyhint="search"><button class="knopf zweit" data-aktion="wpn-suchen">Suchen</button></div>
+      <p class="unter" id="wpn-status" style="margin: 8px 2px 0"></p>
+    </div>
+    <div class="karte liste-karte" id="wpn-treffer-karte" hidden><ul class="liste" id="wpn-treffer"></ul></div>
+    <div id="wpn-kauf" hidden>
+      <div class="abschnitt">3 · Erster Kauf</div>
+      <div class="karte">
+        <div class="posname"><span id="wpn-gewaehlt"></span><small id="wpn-gewaehlt-unter"></small></div>
+        <div class="raster">
+          <div><label class="feldname">Datum</label><input type="date" id="wpn-datum"></div>
+          <div><label class="feldname">Stück</label><input type="text" inputmode="decimal" id="wpn-stueck"></div>
+        </div>
+        <div class="raster" style="margin-top: 12px">
+          <div><label class="feldname">Kurs je Stück (€)</label><input type="text" inputmode="decimal" id="wpn-kurs"></div>
+          <div><label class="feldname">Gebühren (€)</label><input type="text" inputmode="decimal" id="wpn-gebuehren" placeholder="0,00"></div>
+        </div>
+        <p class="unter" id="wpn-vorschau" style="margin: 12px 2px 0"></p>
+        <div class="knoepfe"><button class="knopf" data-aktion="wpn-speichern">Hinzufügen</button></div>
+      </div>
+    </div>
   </section>
 
   <!-- Eine Position: Kauf erfassen, Käufe, Angaben -->
@@ -1698,7 +1736,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-22.1027'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1035'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6450,7 +6488,7 @@ function steuerPosten(jahr) {
       }
     }
     if (schaetzung < 0.005 && !bestaetigt[`tg:${k.id}`]) continue;
-    posten.push({ schluessel: `tg:${k.id}`, name: `Zinsen ${k.bank}`, art: k.steuer ? 'Zinsen · Steuer zieht die Bank ab' : (daten.freistellung || {})[`bank:${k.bank}`] ? 'Zinsen · über den Freistellungsauftrag steuerfrei' : 'Zinsen · ohne Steuerabzug', schaetzung, anteil: 1 });
+    posten.push({ schluessel: `tg:${k.id}`, name: `Zinsen ${k.bank}`, art: k.steuer ? 'Zinsen · Steuer zieht die Bank ab' : (daten.freistellung || {})[bankStelle(k.bank)] ? 'Zinsen · über den Freistellungsauftrag steuerfrei' : 'Zinsen · ohne Steuerabzug', schaetzung, anteil: 1 });
   }
   // Dividenden: Stück × Dividende je Aktie (Angabe der Position)
   for (const p of daten.positionen) {
@@ -6518,8 +6556,14 @@ function haushaltKonten(jahr) {
   return liste;
 }
 // Wo der Freistellungsauftrag eines Kontos steht (Schlüssel in daten.freistellung)
+// Bank mit Tagesgeld und Depot (z. B. Trade Republic): ein Auftrag für beides – dann gilt die Stelle des Depots
+function bankStelle(bank) {
+  const b = String(bank || '').trim().toLowerCase();
+  const d = [...new Set(daten.positionen.map((p) => p.depot))].find((x) => x.toLowerCase() === b || depotName(x).toLowerCase() === b);
+  return d ? `depot:${d}` : `bank:${bank}`;
+}
 function kontoStelle(k) {
-  if (k.quelle && k.quelle.startsWith('tg:')) { const t = tgKonten().find((y) => `tg:${y.id}` === k.quelle); return t ? `bank:${t.bank}` : null; }
+  if (k.quelle && k.quelle.startsWith('tg:')) { const t = tgKonten().find((y) => `tg:${y.id}` === k.quelle); return t ? bankStelle(t.bank) : null; }
   if (k.quelle) return k.quelle;
   if (!k.fsaMit) return `konto:${k.id}`;
   // gemeinsamer Auftrag mit einem anderen Konto – auch mit einem, das die App selbst rechnet (z. B. depot:<Depot>)
@@ -6557,7 +6601,7 @@ function freistellungStellen(jahr, mitPlan = true) {
     return stellen.get(id);
   };
   for (const p of daten.positionen) if (anlageart(p) !== 'Krypto') stelle(`depot:${p.depot}`, depotName(p.depot));
-  const bankVon = (k) => { const s = stelle(`bank:${k.bank}`, k.bank); if (!k.steuer) s.abzug = false; return s; }; // 0 oder leer = ohne Steuerabzug (wie bei den Erträgen)
+  const bankVon = (k) => { const id = bankStelle(k.bank); const s = stelle(id, id.startsWith('depot:') ? depotName(id.slice(6)) : k.bank); if (!k.steuer && id.startsWith('bank:')) s.abzug = false; return s; }; // 0 oder leer = ohne Steuerabzug (wie bei den Erträgen)
   for (const k of tgAktiv()) bankVon(k);
   // selbst eingetragene Konten: eigener Auftrag oder gemeinsam mit einem anderen Konto (fsaMit)
   const konten = haushaltKonten(jahr).filter((k) => !k.quelle);
@@ -7353,6 +7397,148 @@ function positionenAnzeigen() {
     liste.appendChild(li);
   }
   zeige('ansicht-positionen');
+}
+
+// ---------- Wertpapier hinzufügen ----------
+let wpnWahl = null; // { name, symbol, waehrung, art, dividende?, isin? }
+const WPN_NEU = '__neu__';
+document.addEventListener('input', (e) => {
+  if (!e.target.closest || !e.target.closest('#ansicht-wp-neu')) return;
+  if (e.target.id === 'wpn-suche') { const q = e.target.value; if (!q.trim() || q.trim().length >= 2) wpnTrefferZeigen(wpnBekannte(q)); }
+  wpnVorschau();
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'wpn-depot') { document.getElementById('wpn-neu-feld').hidden = e.target.value !== WPN_NEU; wpnVorschau(); }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'wpn-suche') { e.preventDefault(); wpnSuchen(); } });
+function wpNeu() {
+  wpnWahl = null;
+  const sel = document.getElementById('wpn-depot');
+  sel.innerHTML = '';
+  for (const d of [...new Set(daten.positionen.filter((p) => p.quelle === 'eodhd').map((p) => p.depot))]) {
+    const o = document.createElement('option'); o.value = d; o.textContent = depotName(d); sel.append(o);
+  }
+  const o = document.createElement('option'); o.value = WPN_NEU; o.textContent = '+ Neues Depot …'; sel.append(o);
+  document.getElementById('wpn-neu-feld').hidden = sel.value !== WPN_NEU;
+  document.getElementById('wpn-depot-name').value = '';
+  document.getElementById('wpn-suche').value = '';
+  document.getElementById('wpn-status').textContent = 'Tippe einen Namen ein – was du schon besitzt, erscheint sofort.';
+  document.getElementById('wpn-treffer-karte').hidden = true;
+  document.getElementById('wpn-kauf').hidden = true;
+  document.getElementById('wpn-datum').value = isoDatum(heute());
+  for (const id of ['wpn-stueck', 'wpn-kurs', 'wpn-gebuehren']) document.getElementById(id).value = '';
+  zeige('ansicht-wp-neu');
+  window.scrollTo(0, 0);
+}
+// Art aus dem Typ der Suche (EODHD): Aktie, ETF, Fonds
+const wpnArt = (typ) => (/etf/i.test(typ || '') ? 'ETF' : /fund/i.test(typ || '') ? 'Fonds' : 'Aktie');
+function wpnTrefferZeigen(liste) {
+  const ul = document.getElementById('wpn-treffer');
+  ul.innerHTML = '';
+  for (const [i, t] of liste.entries()) {
+    const li = document.createElement('li');
+    li.className = 'tippbar' + (wpnWahl && wpnWahl.symbol === t.symbol && wpnWahl.vorlage === t.vorlage ? ' gewaehlt' : '');
+    li.dataset.wpnTreffer = i;
+    li.innerHTML = '<span class="name"><span class="n"></span><small></small></span>';
+    li.querySelector('.n').textContent = t.name;
+    li.querySelector('small').textContent = t.unter;
+    ul.append(li);
+  }
+  wpnTrefferZeigen.liste = liste;
+  document.getElementById('wpn-treffer-karte').hidden = !liste.length;
+}
+// Was du schon besitzt (Name, Symbol oder ISIN enthält den Suchtext) – sofort, ohne Internet
+function wpnBekannte(q) {
+  const t = q.trim().toLowerCase();
+  const gesehen = new Set();
+  return daten.positionen.filter((p) => p.quelle === 'eodhd' && (!t || p.name.toLowerCase().includes(t) || p.symbol.toLowerCase().includes(t) || (p.isin || '').toLowerCase() === t))
+    .filter((p) => !gesehen.has(p.symbol) && gesehen.add(p.symbol))
+    .map((p) => ({ name: p.name, symbol: p.symbol, waehrung: p.waehrung, art: anlageart(p) === 'Krypto' ? 'Aktie' : (p.art || 'Aktie'), dividende: p.dividende, vorlage: p.id,
+      unter: `hast du schon bei ${depotName(p.depot)}${kurse && kurse.preise[p.id] ? ` · Kurs ${eur.format(kurse.preise[p.id].eur)}` : ''}` }));
+}
+async function wpnSuchen() {
+  const q = document.getElementById('wpn-suche').value.trim();
+  const status = document.getElementById('wpn-status');
+  const bekannt = wpnBekannte(q);
+  if (!q) { wpnTrefferZeigen(bekannt); return; }
+  wpnTrefferZeigen(bekannt);
+  status.textContent = 'Suche …';
+  try {
+    const r = await fetch(`${daten.vermittler.replace(/\/$/, '')}/search?q=${encodeURIComponent(q)}`,
+      daten.vermittlerToken ? { headers: { 'X-Depot-Token': daten.vermittlerToken } } : undefined);
+    const j = await r.json();
+    if (!r.ok || !Array.isArray(j)) throw new Error(j.fehler || `HTTP ${r.status}`);
+    // deutsche Börse zuerst (Xetra, dann Frankfurt), Euro vor anderen Währungen; je Wertpapier (ISIN) nur ein Treffer
+    const rang = (t) => (/\.XETRA$/.test(t.symbol) ? 0 : /\.F$/.test(t.symbol) ? 1 : t.waehrung === 'EUR' ? 2 : 3);
+    const gesehen = new Set(bekannt.map((b) => b.symbol));
+    const isins = new Set();
+    const treffer = j.filter((t) => t.symbol && t.name).sort((a, b) => rang(a) - rang(b))
+      .filter((t) => { const k = t.isin || t.symbol; if (isins.has(k) || gesehen.has(t.symbol)) return false; isins.add(k); return true; })
+      .slice(0, 8)
+      .map((t) => ({ name: t.name, symbol: t.symbol, waehrung: t.waehrung || 'EUR', art: wpnArt(t.typ), isin: t.isin,
+        unter: [t.symbol.split('.').pop() === 'XETRA' ? 'Xetra' : t.symbol.split('.').pop(), t.isin, t.schluss != null ? `zuletzt ${zahl(t.schluss, 2)} ${t.waehrung || ''}` : ''].filter(Boolean).join(' · ') }));
+    wpnTrefferZeigen([...bekannt, ...treffer]);
+    status.textContent = treffer.length || bekannt.length ? 'Antippen zum Auswählen.' : 'Nichts gefunden – ISIN probieren (steht auf der Abrechnung).';
+  } catch (e) {
+    console.error(e);
+    status.textContent = bekannt.length ? 'Suche gerade nicht erreichbar – du kannst aus deinen Wertpapieren wählen.' : 'Suche gerade nicht erreichbar. Später noch einmal versuchen.';
+  }
+}
+function wpnWaehlen(i) {
+  const t = (wpnTrefferZeigen.liste || [])[i];
+  if (!t) return;
+  wpnWahl = t;
+  wpnTrefferZeigen(wpnTrefferZeigen.liste);
+  document.getElementById('wpn-gewaehlt').textContent = t.name;
+  document.getElementById('wpn-gewaehlt-unter').textContent = `${t.art}${t.isin ? ` · ${t.isin}` : ''}`;
+  if (!document.getElementById('wpn-kurs').value && t.vorlage && kurse && kurse.preise[t.vorlage]) document.getElementById('wpn-kurs').value = zahl(kurse.preise[t.vorlage].eur, 2);
+  document.getElementById('wpn-kauf').hidden = false;
+  wpnVorschau();
+  document.getElementById('wpn-kauf').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function wpnEingaben() {
+  const z = (id) => { const t = document.getElementById(id).value.trim(); return t ? parseZahl(t) : 0; };
+  const sel = document.getElementById('wpn-depot').value;
+  const depot = sel === WPN_NEU ? document.getElementById('wpn-depot-name').value.trim().slice(0, 30) : sel;
+  return { depot, neu: sel === WPN_NEU, datum: document.getElementById('wpn-datum').value, stueck: z('wpn-stueck'), kurs: z('wpn-kurs'), geb: z('wpn-gebuehren') };
+}
+function wpnVorschau() {
+  const e = wpnEingaben(), el = document.getElementById('wpn-vorschau');
+  el.textContent = e.stueck > 0 && e.kurs > 0 && e.geb >= 0
+    ? `Investiert ${geld(e.stueck * e.kurs + e.geb)} (${stueckText(e.stueck, 4)} × ${eur.format(e.kurs)}${e.geb ? ` + ${geld(e.geb)} Gebühren` : ''})${e.neu && e.depot ? ` · neues Depot „${e.depot}“ erscheint auch unter Kapitalerträge` : ''}`
+    : 'Stück und Kurs von der Kaufabrechnung eintragen.';
+}
+function wpnSpeichern() {
+  const e = wpnEingaben();
+  if (!wpnWahl) { alert('Bitte zuerst ein Wertpapier auswählen.'); return; }
+  if (!e.depot) { alert('Bitte einen Namen für das neue Depot eintragen.'); return; }
+  if (e.neu && daten.positionen.some((p) => p.depot.toLowerCase() === e.depot.toLowerCase() || depotName(p.depot).toLowerCase() === e.depot.toLowerCase())) {
+    alert(`Ein Depot „${e.depot}“ gibt es schon – bitte oben auswählen.`); return;
+  }
+  if (!e.datum) { alert('Bitte ein Datum angeben.'); return; }
+  if (!(e.stueck > 0) || !(e.kurs > 0) || !(e.geb >= 0)) { alert('Bitte Stück, Kurs und Gebühren prüfen.'); return; }
+  const doppelt = daten.positionen.find((p) => p.depot === e.depot && p.symbol === wpnWahl.symbol);
+  if (doppelt) { alert(`${wpnWahl.name} gibt es bei ${depotName(e.depot)} schon – dort „Kauf erfassen“.`); positionAnzeigen(doppelt.id); return; }
+  const vorlage = wpnWahl.vorlage ? daten.positionen.find((p) => p.id === wpnWahl.vorlage) : null;
+  const id = `${wpnWahl.symbol.split('.')[0].toLowerCase().replace(/[^a-z0-9]/g, '')}-${Date.now().toString(36)}`;
+  const p = {
+    id, name: wpnWahl.name, depot: e.depot, quelle: 'eodhd', symbol: wpnWahl.symbol, waehrung: wpnWahl.waehrung || 'EUR',
+    stueck: 0, investiert: 0, sparplan: null, historieVollstaendig: true, art: wpnWahl.art,
+    ...(wpnWahl.isin ? { isin: wpnWahl.isin } : {}),
+    ...(vorlage && vorlage.dividende != null ? { dividende: vorlage.dividende } : {}),
+    ...(vorlage && vorlage.kosten ? { kosten: vorlage.kosten } : {}),
+    ...(vorlage && vorlage.renditeSeitAuflage ? { renditeSeitAuflage: vorlage.renditeSeitAuflage } : {}),
+    ...(vorlage && vorlage.depot === 'Mitarbeiterprogramm' ? { gratisAktien: false } : {}),
+  };
+  const betrag = e.stueck * e.kurs + e.geb;
+  daten.positionen.push(p);
+  daten.buchungen.push({ id: `${id}-k-${Date.now()}`, posId: id, monat: e.datum.slice(0, 7), art: 'kauf', status: 'bestaetigt', datum: e.datum, betrag, stueck: e.stueck, kurs: e.kurs, gratis: 0, gebuehren: e.geb });
+  p.stueck = e.stueck;
+  p.investiert = betrag;
+  speichern();
+  positionAnzeigen(id);
+  toast(`${p.name} bei ${depotName(e.depot)} hinzugefügt: ${zahl(e.stueck, 4)} Stück für ${geld(betrag)}`, null, null, 3500);
+  kurseHolen();
 }
 
 function positionAnzeigen(id) {
@@ -8501,6 +8687,8 @@ document.addEventListener('click', (e) => {
   if (fzl) { fsaZeileOeffnen(fzl); return; }
   const stk = e.target.closest('[data-st-konto]')?.dataset.stKonto;
   if (stk) { stOffen = stOffen === stk ? null : stk; steuerNeuZeichnen(); return; }
+  const wpt = e.target.closest('[data-wpn-treffer]')?.dataset.wpnTreffer;
+  if (wpt != null) { wpnWaehlen(Number(wpt)); return; }
   const gbd = e.target.closest('[data-gebuehr-depot]')?.dataset.gebuehrDepot;
   if (gbd) { gebuehrBearbeiten(gbd); return; }
   const vkb = e.target.closest('[data-verkauf-buchung]')?.dataset.verkaufBuchung;
@@ -8618,6 +8806,9 @@ document.addEventListener('click', (e) => {
     'positionen-speichern': positionenSpeichern,
     'position-speichern': positionenSpeichern,
     'kauf-neu': kaufNeu,
+    'wp-neu': wpNeu,
+    'wpn-suchen': wpnSuchen,
+    'wpn-speichern': wpnSpeichern,
     'verkauf-neu': verkaufNeu,
     'verkauf-speichern': verkaufSpeichern,
     'verkauf-abbrechen': () => { document.getElementById('verkauf-formular').hidden = true; document.getElementById('verkauf-neu-knopf').hidden = false; verkaufBearbeitet = false; },
