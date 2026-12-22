@@ -1714,7 +1714,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-22.1117'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1141'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6857,7 +6857,7 @@ function fsaAbgleich() {
     const daten2 = [geprueft[st.id], ...zz.map((z) => {
       const e = z.k.quelle ? (z.k.quelle.startsWith('depot:') ? eintraege[`ueberschrieben:${z.k.quelle.slice(6)}`] : null) : eintraege[`konto:${z.k.id}`];
       return e && e.datum;
-    })].filter(Boolean).map((d) => new Date(d.length === 10 ? d + 'T12:00:00' : d)).filter((d) => !isNaN(d) && d <= new Date());
+    })].filter(Boolean).map((d) => new Date(d.length === 10 ? d + 'T00:00:00' : d)) // Tagesdatum = Tagesbeginn (12 Uhr lag vormittags in der Zukunft).filter((d) => !isNaN(d) && d <= new Date());
     const datum = daten2.length ? new Date(Math.max(...daten2)).toISOString() : null;
     const tage = datum ? (Date.now() - new Date(datum)) / 864e5 : Infinity;
     return {
