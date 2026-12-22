@@ -516,6 +516,8 @@
   .entw-kopf .chips { margin: 0; }
   .entw-kopf .chip { min-width: 40px; justify-content: center; }
   .st-pruef { margin-top: 10px; }
+  /* Startseite: nur der wichtigste Hinweis (der erste sichtbare), weitere erst nach Erledigen/Wegtippen */
+  #ansicht-start .hinweis:not([hidden]) ~ .hinweis { display: none; }
   .st-schlank .n .st-tag { font-size: 12px; color: var(--text-3); font-weight: 400; }
   .st-schlank .name small:empty { display: none; }
   .st-schlank .st-satz { display: block; font-size: 12px; color: var(--text-2); white-space: normal; margin-top: 2px; }
@@ -802,11 +804,11 @@
       <button class="hinweis-weg" data-aktion="check-hinweis-weg" aria-label="Hinweis ausblenden">×</button>
     </div>
 
-    <div id="angaben-hinweis" class="hinweis" hidden>
+    <div id="fsa-hinweis" class="hinweis" hidden>
       <svg><use href="#i-kalender"/></svg>
-      <div><b>Zahlen für die Rentenrechnung</b> · <span id="angaben-hinweis-text"></span><br>
-        <button class="knopf" data-aktion="angaben-eintragen">Jetzt eintragen</button></div>
-      <button class="hinweis-weg" data-aktion="angaben-hinweis-weg" aria-label="Hinweis ausblenden">×</button>
+      <div><b>Freistellungsauftrag</b> · <span id="fsa-hinweis-text"></span><br>
+        <button class="knopf" data-aktion="fsa-ansehen">Jetzt abgleichen</button></div>
+      <button class="hinweis-weg" data-aktion="fsa-hinweis-weg" aria-label="Hinweis ausblenden">×</button>
     </div>
 
     <div id="steuer-hinweis" class="hinweis" hidden>
@@ -816,11 +818,11 @@
       <button class="hinweis-weg" data-aktion="steuer-hinweis-weg" aria-label="Hinweis ausblenden">×</button>
     </div>
 
-    <div id="fsa-hinweis" class="hinweis" hidden>
+    <div id="angaben-hinweis" class="hinweis" hidden>
       <svg><use href="#i-kalender"/></svg>
-      <div><b>Freistellungsauftrag</b> · <span id="fsa-hinweis-text"></span><br>
-        <button class="knopf" data-aktion="fsa-ansehen">Jetzt abgleichen</button></div>
-      <button class="hinweis-weg" data-aktion="fsa-hinweis-weg" aria-label="Hinweis ausblenden">×</button>
+      <div><b>Fehlende Angaben</b> · <span id="angaben-hinweis-text"></span><br>
+        <button class="knopf" data-aktion="angaben-eintragen">Jetzt eintragen</button></div>
+      <button class="hinweis-weg" data-aktion="angaben-hinweis-weg" aria-label="Hinweis ausblenden">×</button>
     </div>
 
     <div id="backup-hinweis" class="hinweis" hidden>
@@ -829,7 +831,7 @@
         <button class="knopf" data-aktion="export">In OneDrive sichern</button></div>
     </div>
 
-    <div class="karte held tippbar" data-aktion="vermoegen-liste" role="button" tabindex="0">
+    <div class="karte held tippbar" data-aktion="arten" role="button" tabindex="0">
       <div class="etikett">Gesamtvermögen <svg class="chevron"><use href="#i-weiter"/></svg></div>
       <div id="gesamt" class="betrag skelett">00.000,00 €</div>
       <span id="gesamt-aend" class="pill" hidden></span>
@@ -869,10 +871,6 @@
       </div>
     </div>
 
-    <div id="check-hinweis-depot" class="hinweis-zeile tippbar" data-aktion="check" role="button" tabindex="0" hidden>
-      <svg><use href="#i-kalender"/></svg><span></span><svg class="chevron"><use href="#i-weiter"/></svg>
-      <button class="hinweis-weg" data-aktion="check-hinweis-weg" aria-label="Hinweis ausblenden">×</button>
-    </div>
     <!-- kompakt: alles auf einen iPhone-Bildschirm (nur die Fußzeile darf darunter liegen) -->
     <div class="karte tippbar wert-karte" data-aktion="vermoegen-liste" role="button" tabindex="0">
       <div class="etikett"><span id="wert-titel">Wert</span> <svg class="chevron"><use href="#i-weiter"/></svg></div>
@@ -899,7 +897,7 @@
       <p class="unter" id="entw-hinweis" style="margin: 6px 0 0; font-size: 12px"></p>
     </div>
 
-    <div class="karte liste-karte tippbar tops-karte" data-aktion="tops" role="button" tabindex="0" style="padding-top: 12px">
+    <div class="karte liste-karte tippbar tops-karte" data-aktion="tops" role="button" tabindex="0" style="padding-top: 12px" hidden>
       <div class="etikett" style="padding: 0 16px; margin-bottom: 0"><span>Tops & Lows<span id="tops-zeitraum"></span></span> <svg class="chevron"><use href="#i-weiter"/></svg></div>
       <ul id="tops-kurz" class="liste"></ul>
     </div>
@@ -911,7 +909,7 @@
   <!-- Vermögen je Position -->
   <section id="ansicht-vermoegen" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
-    <div class="titel"><h1>Vermögen</h1><div class="unterzeile" id="vermoegen-summe"></div></div>
+    <div class="titel"><h1>Depot</h1><div class="unterzeile" id="vermoegen-summe"></div></div>
     <div class="karte">
       <div class="etikett">Depotverlauf seit Jahresbeginn</div>
       <div id="vermoegen-chart" class="chart"></div>
@@ -972,7 +970,7 @@
   <!-- Ebene 3: Hopping-Bilanz – alle Stationen, auch geschlossene -->
   <section id="ansicht-tg-hopping" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="tg-zurueck"><svg><use href="#i-zurueck"/></svg> Tagesgeld</button></div>
-    <div class="titel"><h1>Hopping-Bilanz</h1><div class="unterzeile">Zinsen je Station · Tippen öffnet das Zinsbuch</div></div>
+    <div class="titel"><h1>Zinsen je Bank</h1><div class="unterzeile">auch frühere Konten · Tippen öffnet das Zinsbuch</div></div>
     <div class="karte liste-karte"><ul id="tg-stationen" class="liste stationen"></ul></div>
     <p class="fuss" id="tg-fuss"></p>
   </section>
@@ -993,22 +991,13 @@
   <!-- Tagesgeld-Konten pflegen (aus dem Menü) -->
   <section id="ansicht-tg-konten" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
-    <div class="titel"><h1>Tagesgeld-Konten</h1><div class="unterzeile">Stände trägst du beim Monats-Check ein. Zinssatz und Aktionsende brauchst du nur einmal pro Bank.</div></div>
-    <div class="paar">
-      <div class="karte"><div class="etikett">Summe</div><div class="wert" id="tg-summe"></div><span class="unter" id="tg-anzahl"></span></div>
-      <div class="karte"><div class="etikett">Zinsen erhalten</div><div class="wert" id="tg-zinsen"></div><span class="unter" id="tg-zinsen-seit"></span></div>
-    </div>
-    <div class="abschnitt">Konten</div>
+    <div class="titel"><h1 id="tg-konten-titel">Tagesgeld-Konten</h1><div class="unterzeile">Zinssatz und Aktionsende brauchst du nur einmal pro Bank. Den Stand fragt der Monats-Check ab.</div></div>
     <div id="tg-konten"></div>
     <div class="knoepfe">
       <button class="knopf breit" data-aktion="tg-speichern">Änderungen speichern</button>
       <button class="knopf zweit breit" data-aktion="tg-neu">Konto hinzufügen</button>
     </div>
     <p id="tg-meldung" class="fuss"></p>
-    <div id="tg-alt-block" hidden>
-      <div class="abschnitt">Frühere Konten</div>
-      <div class="karte liste-karte"><ul id="tg-alt" class="liste"></ul></div>
-    </div>
     <p class="fuss">Erinnerung: Am Termin kommt um 9 Uhr eine Mitteilung mit Bank und Betrag (Mitteilungen müssen in den Einstellungen eingeschaltet sein).</p>
   </section>
 
@@ -1022,7 +1011,7 @@
     </div>
     <div class="abschnitt">Nächste Termine</div>
     <div class="karte liste-karte"><ul id="sp-termine" class="liste"></ul></div>
-    <div class="abschnitt">Alle Sparpläne</div>
+    <div class="abschnitt">Sparpläne · antippen zum Ändern</div>
     <div class="karte liste-karte"><ul id="sp-liste" class="liste"></ul></div>
   </section>
 
@@ -1145,7 +1134,7 @@
   <!-- Ebene 3: Sparraten je Position durchspielen -->
   <section id="ansicht-rt-sim" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="rt-zurueck"><svg><use href="#i-zurueck"/></svg> Prognose</button></div>
-    <div class="titel"><h1>Sparraten durchspielen</h1><div class="unterzeile">Sparrate pro Monat und Rendite pro Jahr. Leere Rendite = gewähltes Szenario. Pink umrandet = von dir geändert. Deine echten Sparpläne bleiben unverändert.</div></div>
+    <div class="titel"><h1>Sparraten durchspielen</h1><div class="unterzeile">Nur zum Ausprobieren – deine echten Sparpläne bleiben, wie sie sind.</div></div>
     <div class="karte tippbar" data-aktion="rt-depot" role="button" tabindex="0">
       <div class="etikett">Depot bei Rentenbeginn <svg class="chevron"><use href="#i-weiter"/></svg></div>
       <div class="wert-gross" id="rt-nav-depot" style="font-size: 28px"></div>
@@ -1338,13 +1327,13 @@
         <button class="knopf zweit" data-aktion="verkauf-abbrechen">Abbrechen</button>
       </div>
     </div>
-    <p class="fuss">Schätzung mit dem heutigen Kurs und den Gebühren unter Menü → Meine Daten → Gebühren je Depot. Der Rechner verkauft nichts – „Verkauf verbuchen“ trägt einen erfolgten Verkauf mit den Zahlen der Abrechnung ein. Keine Steuerberatung.</p>
+    <p class="fuss">Schätzung mit dem heutigen Kurs und den Gebühren unter Menü → Meine Daten → Depots & Ordergebühren. Der Rechner verkauft nichts – „Verkauf verbuchen“ trägt einen erfolgten Verkauf mit den Zahlen der Abrechnung ein. Keine Steuerberatung.</p>
   </section>
 
   <!-- Gewinn je Position und Zeitraum -->
   <section id="ansicht-gewinn" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
-    <div class="titel"><h1>Gewinn · Tops & Lows</h1></div>
+    <div class="titel"><h1>Gewinn</h1></div>
     <!-- gleiche Auswahl wie die Entwicklung auf der Depot-Seite (geteilt) -->
     <div class="chips entw-zeile" id="gw-chips"></div>
     <div class="chips entw-zeile" id="gw-jahre"></div>
@@ -1363,7 +1352,7 @@
   <!-- Anlagearten im Detail (von der Startseite) -->
   <section id="ansicht-arten" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
-    <div class="titel"><h1>Anlagearten</h1></div>
+    <div class="titel"><h1>Gesamtvermögen</h1><div class="unterzeile">nach Anlagearten</div></div>
     <div class="karte">
       <div id="arten-ring" class="ring"></div>
       <ul id="arten-liste" class="liste" style="margin: 6px -18px -8px"></ul>
@@ -1430,7 +1419,7 @@
 
   <section id="ansicht-kosten" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
-    <div class="titel"><h1>Kosten</h1><div class="unterzeile">Was dich deine Fonds seit dem ersten Kauf gekostet haben.</div></div>
+    <div class="titel"><h1>Fondskosten</h1><div class="unterzeile">Was dich deine Fonds seit dem ersten Kauf gekostet haben.</div></div>
     <div class="karte held">
       <div class="etikett">Kosten seit Eröffnung</div>
       <div id="kosten-gesamt" class="betrag"></div>
@@ -1445,7 +1434,7 @@
   <section id="ansicht-check" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Abbrechen</button></div>
     <div class="titel"><h1>Monats-Check</h1>
-      <div class="unterzeile">Je Rate antippen: „Ausgeführt“ (echte Werte aus der Abrechnung eintragen), „Kommt noch“ (bleibt offen) oder „Ausgesetzt“ (diesen Monat pausiert).</div></div>
+      <div class="unterzeile">Je Rate: ausgeführt, kommt noch oder ausgesetzt?</div></div>
     <div id="check-liste"></div>
     <div id="check-tg-block" hidden>
       <div class="abschnitt">Tagesgeld</div>
@@ -1464,14 +1453,14 @@
   <section id="ansicht-check-extra" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="check-zurueck"><svg><use href="#i-zurueck"/></svg> Monats-Check</button></div>
     <div id="check-extra-kauf">
-      <div class="titel"><h1>Einmalkauf</h1><div class="unterzeile">Einmalkauf oder eine Sparrate, die im Check (noch) nicht steht.</div></div>
+      <div class="titel"><h1>Einmalkauf</h1><div class="unterzeile">Nach dem Speichern geht es zurück in den Check.</div></div>
       <div class="karte">
         <div class="feld"><select id="kauf-pos-wahl"></select></div>
         <button class="knopf breit" data-aktion="check-kauf-neu">Kauf erfassen</button>
       </div>
     </div>
     <div id="check-extra-gebuehr">
-      <div class="titel"><h1>Gebühr nachtragen</h1><div class="unterzeile">Für Gebühren, die als Anteilsverkauf abgezogen wurden. Die Gebühr erscheint danach als Karte im Monats-Check.</div></div>
+      <div class="titel"><h1>Gebühr nachtragen</h1><div class="unterzeile">Für Gebühren, die die Bank durch Verkauf von Anteilen bezahlt hat.</div></div>
       <div class="karte">
         <div class="feld"><select id="gebuehr-pos"></select></div>
         <button class="knopf breit" data-aktion="gebuehr-neu">Gebühr hinzufügen</button>
@@ -1504,7 +1493,7 @@
   <!-- Neues Wertpapier: Depot, Wertpapier, erster Kauf -->
   <section id="ansicht-wp-neu" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
-    <div class="titel"><h1>Wertpapier hinzufügen</h1><div class="unterzeile">Für ein Wertpapier, das in diesem Depot noch nicht in der App steht. Weitere Käufe dann wie gewohnt über „Kauf erfassen“.</div></div>
+    <div class="titel"><h1>Wertpapier hinzufügen</h1><div class="unterzeile">Für ein Wertpapier, das noch nicht in der App steht.</div></div>
     <div class="abschnitt">1 · In welchem Depot?</div>
     <div class="karte">
       <select id="wpn-depot"></select>
@@ -1638,7 +1627,7 @@
       <div class="knoepfe"><button class="knopf zweit" data-aktion="historie-import">Umsätze importieren</button></div>
     </div>
 
-    <div class="abschnitt">Kurs-Vermittler</div>
+    <div class="abschnitt">Vermittler (Kurse, Abgleich, Fotos, Erinnerungen)</div>
     <div class="karte">
       <div class="feld"><label class="feldname">Adresse</label><input type="url" id="vermittler" autocomplete="off"></div>
       <div class="feld"><label class="feldname">Zugangsschlüssel</label>
@@ -1685,10 +1674,10 @@
     <div class="abschnitt">Auswerten</div>
     <div class="karte liste-karte">
       <ul class="liste menue">
-        <li class="tippbar" data-aktion="gewinn-liste"><span class="kachel kg-zurueck"><svg><use href="#i-uhr"/></svg></span><span class="name">Gewinn & Rückblick<small>seit Eröffnung, Vortag, WTD, MTD, Jahre</small></span></li>
+        <li class="tippbar" data-aktion="gewinn-liste"><span class="kachel kg-zurueck"><svg><use href="#i-uhr"/></svg></span><span class="name">Gewinn<small>je Position: Vortag, Woche, Monat, Jahre</small></span></li>
         <li class="tippbar" data-aktion="zinseszins"><span class="kachel kg-zurueck"><svg><use href="#i-zins"/></svg></span><span class="name">Zinseszins<small id="mehr-zinseszins"></small></span></li>
         <li class="tippbar" data-aktion="steuer"><span class="kachel kg-zurueck"><svg><use href="#i-bank"/></svg></span><span class="name">Steuer & Kapitalerträge<small id="mehr-steuer"></small></span></li>
-        <li class="tippbar" data-aktion="kosten"><span class="kachel kg-zurueck"><svg><use href="#i-kosten"/></svg></span><span class="name">Kosten<small id="mehr-kosten"></small></span></li>
+        <li class="tippbar" data-aktion="kosten"><span class="kachel kg-zurueck"><svg><use href="#i-kosten"/></svg></span><span class="name">Fondskosten<small id="mehr-kosten"></small></span></li>
       </ul>
     </div>
     <div class="abschnitt">Regelmäßig</div>
@@ -1696,14 +1685,13 @@
       <ul class="liste menue">
         <li class="tippbar" data-aktion="check"><span class="kachel kg-heute"><svg><use href="#i-haken"/></svg></span><span class="name">Monats-Check<small id="mehr-check"></small></span></li>
         <li class="tippbar" data-aktion="sparplaene"><span class="kachel kg-heute"><svg><use href="#i-kalender"/></svg></span><span class="name">Termine & Sparpläne<small id="mehr-sparplaene"></small></span></li>
-        <li class="tippbar" data-aktion="export"><span class="kachel kg-heute"><svg><use href="#i-wolke"/></svg></span><span class="name">Backup sichern<small id="mehr-backup"></small></span></li>
       </ul>
     </div>
     <div class="abschnitt">Meine Daten</div>
     <div class="karte liste-karte">
       <ul class="liste menue">
-        <li class="tippbar" data-aktion="angaben-eintragen"><span class="kachel kg-daten"><svg><use href="#i-person"/></svg></span><span class="name">Deine Angaben<small id="mehr-angaben"></small></span></li>
-        <li class="tippbar" data-aktion="gebuehren"><span class="kachel kg-daten"><svg><use href="#i-prozent"/></svg></span><span class="name">Gebühren je Depot<small id="mehr-gebuehren"></small></span></li>
+        <li class="tippbar" data-aktion="angaben-eintragen"><span class="kachel kg-daten"><svg><use href="#i-person"/></svg></span><span class="name">Zahlen aus Unterlagen<small id="mehr-angaben"></small></span></li>
+        <li class="tippbar" data-aktion="gebuehren"><span class="kachel kg-daten"><svg><use href="#i-prozent"/></svg></span><span class="name">Depots & Ordergebühren<small id="mehr-gebuehren"></small></span></li>
         <li class="tippbar" data-aktion="positionen"><span class="kachel kg-daten"><svg><use href="#i-chart"/></svg></span><span class="name">Positionen<small>Käufe erfassen, Angaben pflegen</small></span></li>
         <li class="tippbar" data-aktion="tg-konten"><span class="kachel kg-daten"><svg><use href="#i-bank"/></svg></span><span class="name">Tagesgeld-Konten<small id="mehr-tagesgeld"></small></span></li>
       </ul>
@@ -1726,7 +1714,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-22.1056'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1111'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -2204,7 +2192,7 @@ const STANDARD_VERMITTLER = 'https://depot.marcelo-ferreira-edf.workers.dev';
 
 async function abgleichEinschalten() {
   if (!schutzAktiv() || !schluessel) { alert('Der Abgleich braucht Face ID. Richte zuerst oben „Face ID einrichten“ ein.'); return; }
-  if (!daten.vermittlerToken) { alert('Der Abgleich braucht den Zugangsschlüssel des Vermittlers (unten bei Kurs-Vermittler).'); return; }
+  if (!daten.vermittlerToken) { alert('Der Abgleich braucht den Zugangsschlüssel des Vermittlers (Einstellungen → Vermittler).'); return; }
   try {
     const vorhanden = await abgleichAnfrage('/sync/daten');
     if (!vorhanden.leer && !confirm(`Beim Vermittler liegt schon ein Stand vom ${vorhanden.geraet || 'anderen Gerät'} (${new Date(vorhanden.zeit).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}). Mit dem Stand von diesem Gerät ersetzen?`)) return;
@@ -2436,7 +2424,7 @@ async function kurseHolen() {
     const r = await fetch(`${daten.vermittler.replace(/\/$/, '')}/quotes?s=${symbole.join(',')}`,
       daten.vermittlerToken ? { headers: { 'X-Depot-Token': daten.vermittlerToken } } : undefined);
     const j = await r.json();
-    if (r.status === 401) hinweise.push('Zugangsschlüssel fehlt oder ist falsch (Einstellungen → Kurs-Vermittler).');
+    if (r.status === 401) hinweise.push('Zugangsschlüssel fehlt oder ist falsch (Einstellungen → Vermittler).');
     if (!r.ok) throw new Error(j.fehler || `HTTP ${r.status}`);
     if (j.veraltet) veraltet = true;
     for (const p of eodPos) {
@@ -2856,8 +2844,8 @@ function vermoegenZeichnen() {
     return;
   }
   const b = bewertung();
-  // Von der Aktien-Seite aus nur die Wertpapiere, von der Startseite aus alles inkl. Tagesgeld
-  const tgListe = letzterReiter === 'ansicht-haupt' ? [] : tgAktiv();
+  // nur die Wertpapiere (alles inkl. Tagesgeld zeigt „Gesamtvermögen“)
+  const tgListe = [];
   document.getElementById('vermoegen-summe').textContent = tgListe.length
     ? `${geld(b.wert + tgSumme())} · ${geld(b.wert)} in ${b.werte.length} Positionen, ${geld(tgSumme())} Tagesgeld`
     : `${geld(b.wert)} in ${b.werte.length} Positionen`;
@@ -3317,7 +3305,7 @@ function zinsbuchAnzeigen(id) {
   if (!k) return;
   zinsbuchId = id;
   zinsbuchVon = document.querySelector('.ansicht:not([hidden])')?.id || null;
-  document.querySelector('#ansicht-zinsbuch .zurueck').lastChild.textContent = zinsbuchVon === 'ansicht-tg-konto' ? ` ${k.bank}` : zinsbuchVon === 'ansicht-tg-hopping' ? ' Hopping-Bilanz' : ' Tagesgeld';
+  document.querySelector('#ansicht-zinsbuch .zurueck').lastChild.textContent = zinsbuchVon === 'ansicht-tg-konto' ? ` ${k.bank}` : zinsbuchVon === 'ansicht-tg-hopping' ? ' Zinsen je Bank' : ' Tagesgeld';
   zeige('ansicht-zinsbuch');
   document.getElementById('zb-name').textContent = `Zinsbuch ${k.bank}`;
   document.getElementById('zb-unter').textContent = [
@@ -3458,7 +3446,7 @@ function tgStatus(k, h) {
     const wann = rest > 1 ? `in ${rest} Tagen` : rest === 1 ? 'morgen' : null;
     const text = spaeter
       ? (rest > 14 ? `frei ab ${deDatum(ziel).slice(0, 6)}` : wann ? `Geld frei ${wann}` : 'Geld frei – umziehen')
-      : (wann ? `Zins-Klippe ${wann}` : rest === 0 ? 'Zins-Klippe heute' : 'Aktionszins vorbei');
+      : (wann ? `Aktionsende ${wann}` : rest === 0 ? 'Aktionsende heute' : 'Aktionszins vorbei');
     return { text, dringend: rest <= 14 };
   }
   return tgTaeglich(k) ? { text: 'Zinsen täglich', dringend: false } : null;
@@ -3504,7 +3492,7 @@ function tgKontoAnzeigen(id) {
   const links = document.getElementById('tgk-links');
   links.innerHTML = `
     <li class="tippbar" data-zinsbuch="${k.id}"><span class="name"><span class="n">Zinsbuch</span><small>${[erhalten ? `${geld(erhalten)} erhalten` : null, offen ? `${geld(offen)} ${tgTaeglich(k) ? 'laufend' : 'aufgelaufen'}` : null].filter(Boolean).join(' · ') || 'noch keine Zinsen'}</small></span><span class="wert pos">${mitVorzeichen(erhalten + offen)}</span></li>
-    <li class="tippbar" data-aktion="tg-konten"><span class="name"><span class="n">Konto bearbeiten</span><small>Stand, Zinssätze, Termine</small></span></li>`;
+    <li class="tippbar" data-tg-bearbeiten="${k.id}"><span class="name"><span class="n">Konto bearbeiten</span><small>Stand, Zinssätze, Termine</small></span></li>`;
   tgUhrStarten();
 }
 
@@ -3525,7 +3513,7 @@ function tgKlippeKarte(k, h) {
   card.innerHTML = `
     <div class="tage">${spaeter
       ? (rest > 0 ? `${rest}<small>${rest === 1 ? 'Tag' : 'Tage'}, bis das Geld frei ist (${deDatum(ziel).slice(0, 6)})</small>` : rest === 0 ? 'Heute<small>Geld frei, Zeit zu wechseln</small>' : `${-rest}<small>Tage seit das Geld frei ist</small>`)
-      : (rest > 0 ? `${rest}<small>${rest === 1 ? 'Tag' : 'Tage'} bis zur Zins-Klippe</small>` : rest === 0 ? 'Heute<small>Zinsen kommen, Zeit zu wechseln</small>' : `${-rest}<small>Tage über der Klippe</small>`)}</div>
+      : (rest > 0 ? `${rest}<small>${rest === 1 ? 'Tag' : 'Tage'} bis zum Aktionsende</small>` : rest === 0 ? 'Heute<small>Zinsen kommen, Zeit zu wechseln</small>' : `${-rest}<small>Tage nach dem Aktionsende</small>`)}</div>
     <div class="balken"><i style="width:${anteil}%"></i></div>
     <div class="zahlen">
       ${k.auszahlung === 'termin' ? `<div>Aufgelaufen<b data-live-aufgelaufen="${k.id}">${geld(tgAufgelaufen(k))}</b></div>
@@ -3604,33 +3592,21 @@ function tgUhrStarten() {
 
 // ---------- Tagesgeld-Konten pflegen ----------
 
-function tgKontenAnzeigen() {
+// Pflege der Tagesgeld-Konten. Vom einzelnen Konto aus („Konto bearbeiten“) nur dieses Konto, aus dem Menü alle.
+// Summen und frühere Konten stehen auf der Tagesgeld-Seite bzw. unter „Zinsen je Bank“ – hier nicht noch einmal.
+let tgNurKonto = null;
+function tgKontenAnzeigen(nur) {
+  if (nur !== undefined) tgNurKonto = nur;
   zeige('ansicht-tg-konten');
   const aktiv = tgAktiv();
-  document.getElementById('tg-summe').innerHTML = betragHTML(tgSumme());
-  document.getElementById('tg-anzahl').textContent = `${aktiv.length} ${aktiv.length === 1 ? 'Konto' : 'Konten'}`;
-  const alle = tgKonten();
-  document.getElementById('tg-zinsen').innerHTML = betragHTML(alle.reduce((s, k) => s + tgZinsen(k), 0));
-  const seit = alle.map((k) => k.angelegt).filter(Boolean).sort()[0];
-  document.getElementById('tg-zinsen-seit').textContent = seit ? `seit ${deDatum(seit)}` : '';
-
+  const eins = tgNurKonto && aktiv.find((k) => k.id === tgNurKonto);
+  if (!eins) tgNurKonto = null;
+  document.getElementById('tg-konten-titel').textContent = eins ? eins.bank : 'Tagesgeld-Konten';
+  document.querySelector('[data-aktion="tg-neu"]').hidden = !!eins;
   const liste = document.getElementById('tg-konten');
   liste.innerHTML = '';
   if (!aktiv.length) liste.innerHTML = '<div class="karte leer unter">Noch kein Tagesgeldkonto.</div>';
-  for (const k of aktiv) liste.appendChild(tgKarte(k));
-
-  const alt = alle.filter((k) => k.geschlossen);
-  document.getElementById('tg-alt-block').hidden = !alt.length;
-  const altListe = document.getElementById('tg-alt');
-  altListe.innerHTML = '';
-  for (const k of alt) {
-    const li = document.createElement('li');
-    li.innerHTML = '<span class="name"><span class="n"></span><small></small></span><span class="wert"></span>';
-    li.querySelector('.n').textContent = k.bank;
-    li.querySelector('small').textContent = `bis ${deDatum(k.geschlossen)}`;
-    li.querySelector('.wert').innerHTML = `${mitVorzeichen(tgZinsen(k))}<small>Zinsen</small>`;
-    altListe.appendChild(li);
-  }
+  for (const k of eins ? [eins] : aktiv) liste.appendChild(tgKarte(k));
   document.getElementById('tg-meldung').textContent = '';
 }
 
@@ -3838,7 +3814,7 @@ async function tgTermineSenden(meldenWennOk = false) {
     if (meldung && meldenWennOk) meldung.textContent = termine.length ? `Gespeichert. Erinnerung${termine.length > 1 ? 'en' : ''} eingeplant.` : 'Gespeichert.';
   } catch (err) {
     console.error(err);
-    if (meldung) meldung.textContent = 'Gespeichert. Die Erinnerung konnte der Kurs-Vermittler noch nicht übernehmen – die App versucht es beim nächsten Öffnen erneut.';
+    if (meldung) meldung.textContent = 'Gespeichert. Die Erinnerung konnte der Vermittler noch nicht übernehmen – die App versucht es beim nächsten Öffnen erneut.';
   }
 }
 
@@ -3891,13 +3867,14 @@ function sparplaeneAnzeigen() {
   const proTag = new Map();
   for (const p of plaene) {
     const d = naechsterTermin(p.sparplan.tag, h);
-    const t = proTag.get(+d) || { datum: d, namen: [], betrag: 0, typ: '' };
+    const t = proTag.get(+d) || { datum: d, namen: [], ids: [], betrag: 0, typ: '' };
     t.namen.push(p.name);
+    t.ids.push(p.id);
     t.betrag += p.sparplan.betrag;
     proTag.set(+d, t);
   }
   const termine = [...proTag.values()].map((t) => (t.namen.length === 1
-    ? { ...t, name: t.namen[0], info: 'Sparrate' }
+    ? { ...t, name: t.namen[0], info: 'Sparrate', posId: t.ids[0] }
     : { ...t, name: `${t.namen.length} Sparraten`, info: t.namen.join(', ') }));
   for (const p of daten.positionen) {
     const plan = gebuehrenPlan(p);
@@ -3905,21 +3882,21 @@ function sparplaeneAnzeigen() {
     for (let m = 0; m < 12; m++) {
       const d = new Date(h.getFullYear(), h.getMonth() + m, plan.tag);
       if (d >= h && plan.monate.includes(d.getMonth() + 1)) {
-        termine.push({ datum: d, name: p.name, info: 'Gebühr, geschätzt', betrag: plan.betrag, typ: 'gebuehr' });
+        termine.push({ datum: d, name: p.name, info: 'Gebühr, geschätzt', betrag: plan.betrag, typ: 'gebuehr', posId: p.id });
         break;
       }
     }
   }
-  termine.push({ datum: naechsterCheck(), name: 'Monats-Check', info: 'Käufe und Kontostände bestätigen', betrag: null, typ: 'check' });
+  termine.push({ datum: naechsterCheck(), name: 'Monats-Check', info: 'Käufe und Kontostände bestätigen', betrag: null, typ: 'check', aktion: 'check' });
   // Tagesgeld: Ende des Aktionszinses = Zinsen kommen, Geld zieht um
   for (const k of tgAktiv().filter((x) => x.termin && tgZahltag(x) >= isoDatum(h))) {
     const zinsen = k.auszahlung === 'termin' && k.aufgelaufen ? tgAufgelaufen(k, new Date(tgZahltag(k) + 'T00:00:00')) : null;
     if (tgZahltagSpaeter(k)) {
-      if (k.termin >= isoDatum(h)) termine.push({ datum: new Date(k.termin + 'T00:00:00'), name: `Tagesgeld ${k.bank}`, info: `Aktionszins endet · danach ${k.zinsDanach != null ? `${zahl(k.zinsDanach, 2)} %` : 'unbekannt'}`, betrag: null, typ: 'tagesgeld' });
-      termine.push({ datum: new Date(tgZahltag(k) + 'T00:00:00'), name: `Tagesgeld ${k.bank}`, info: zinsen ? 'Zinsgutschrift (geschätzt)' : 'Zinsgutschrift', betrag: zinsen, typ: 'tagesgeld' });
-      termine.push({ datum: new Date(tgFreiAb(k) + 'T00:00:00'), name: `Tagesgeld ${k.bank}`, info: 'Geld frei · Alternative suchen', betrag: k.stand + (zinsen || 0), typ: 'tagesgeld' });
+      if (k.termin >= isoDatum(h)) termine.push({ datum: new Date(k.termin + 'T00:00:00'), tgId: k.id, name: `Tagesgeld ${k.bank}`, info: `Aktionszins endet · danach ${k.zinsDanach != null ? `${zahl(k.zinsDanach, 2)} %` : 'unbekannt'}`, betrag: null, typ: 'tagesgeld' });
+      termine.push({ datum: new Date(tgZahltag(k) + 'T00:00:00'), tgId: k.id, name: `Tagesgeld ${k.bank}`, info: zinsen ? 'Zinsgutschrift (geschätzt)' : 'Zinsgutschrift', betrag: zinsen, typ: 'tagesgeld' });
+      termine.push({ datum: new Date(tgFreiAb(k) + 'T00:00:00'), tgId: k.id, name: `Tagesgeld ${k.bank}`, info: 'Geld frei · Alternative suchen', betrag: k.stand + (zinsen || 0), typ: 'tagesgeld' });
     } else {
-      termine.push({ datum: new Date(k.termin + 'T00:00:00'), name: `Tagesgeld ${k.bank}`, info: zinsen ? `Zinsen ≈ ${geld(zinsen)} · Bankwechsel` : 'Aktionszins endet · Bankwechsel', betrag: k.stand, typ: 'tagesgeld' });
+      termine.push({ datum: new Date(k.termin + 'T00:00:00'), tgId: k.id, name: `Tagesgeld ${k.bank}`, info: zinsen ? `Zinsen ≈ ${geld(zinsen)} · Bankwechsel` : 'Aktionszins endet · Bankwechsel', betrag: k.stand, typ: 'tagesgeld' });
     }
   }
   termine.sort((a, b) => a.datum - b.datum);
@@ -3933,6 +3910,9 @@ function sparplaeneAnzeigen() {
       <span class="wert">${t.betrag != null ? (t.typ === 'gebuehr' ? '−' : '') + geld(t.betrag) : ''}<small>${inTagen(t.datum)}</small></span>`;
     li.querySelector('.n').textContent = t.name;
     li.querySelector('.name small').textContent = t.info;
+    if (t.posId) { li.className = 'tippbar'; li.dataset.posAngaben = t.posId; }
+    else if (t.tgId) { li.className = 'tippbar'; li.dataset.tgKonto = t.tgId; }
+    else if (t.aktion) { li.className = 'tippbar'; li.dataset.aktion = t.aktion; }
     liste.appendChild(li);
   }
 
@@ -3940,6 +3920,8 @@ function sparplaeneAnzeigen() {
   alle.innerHTML = '';
   for (const p of plaene.slice().sort((a, b) => b.sparplan.betrag - a.sparplan.betrag)) {
     const li = document.createElement('li');
+    li.className = 'tippbar';
+    li.dataset.posAngaben = p.id;
     li.innerHTML = `<span class="name"><span class="n"></span><small></small></span><span class="wert">${geld(p.sparplan.betrag)}<small>am ${p.sparplan.tag}.</small></span>`;
     li.querySelector('.n').textContent = p.name;
     li.querySelector('.name small').textContent = depotName(p.depot);
@@ -4982,7 +4964,7 @@ function zinseszinsAnzeigen() {
   if (!p) {
     document.getElementById('zz-titel').textContent = 'Bis zur Rente';
     betrag.textContent = '–';
-    document.getElementById('zz-unter').textContent = 'Trage unter „Prognose bis zur Rente“ dein Geburtsdatum ein.';
+    document.getElementById('zz-unter').textContent = 'Trag dein Geburtsdatum unter Prognose → Zahnrad (Annahmen) ein.';
     document.getElementById('zz-chart-karte').hidden = true;
     return;
   }
@@ -5024,7 +5006,7 @@ function zinseszinsAnzeigen() {
   ], { achseX: (t, i) => (i > 0 && t.slice(5, 7) === '01' && Number(t.slice(0, 4)) % 5 === 0 ? t.slice(0, 4) : null) });
   document.getElementById('zz-hinweis').textContent =
     'Rendite = was deine Einzahlungen ohne Wiederanlage verdienen würden. Zinseszins = was die wiederangelegten Gewinne zusätzlich verdienen. ' +
-    'Das gewählte Szenario gilt auch auf der Seite „Prognose bis zur Rente“.';
+    'Das gewählte Szenario gilt auch in der Prognose.';
 }
 
 // ---------- Gewinn zwischen zwei Stichtagen (Gewinn-Seite: Jahr und Monat) ----------
@@ -5210,11 +5192,11 @@ function kostenAnzeigen() {
 let detailHerkunft = 'ansicht-vermoegen';
 // Von wo aus die Detailseite geöffnet wurde: Beschriftung und Ziel von „Zurück“
 const DETAIL_HERKUNFT = {
-  'ansicht-vermoegen': { name: 'Vermögen', zurueck: () => vermoegenAnzeigen() },
+  'ansicht-vermoegen': { name: 'Depot', zurueck: () => vermoegenAnzeigen() },
   'ansicht-gewinn': { name: 'Gewinn', zurueck: () => gewinnAnzeigen() },
   'ansicht-haupt': { name: 'Depot', zurueck: () => reiterZeigen('ansicht-haupt') },
-  'ansicht-arten': { name: 'Anlagearten', zurueck: () => artenAnzeigen() },
-  'ansicht-kosten': { name: 'Kosten', zurueck: () => kostenAnzeigen() },
+  'ansicht-arten': { name: 'Gesamtvermögen', zurueck: () => artenAnzeigen() },
+  'ansicht-kosten': { name: 'Fondskosten', zurueck: () => kostenAnzeigen() },
   'ansicht-positionen': { name: 'Positionen', zurueck: () => positionenAnzeigen() },
 };
 
@@ -5277,7 +5259,7 @@ function detailAnzeigen(posId) {
   for (let j = startJahr; j < h.getFullYear(); j++) jahre.push(String(j));
   const zeile1 = ['vortag', 'wtd', 'mtd', 'eroeffnung'], zeile2 = [...jahre, 'ytd'];
   if (![...zeile1, ...zeile2].includes(detailZeitraum)) detailZeitraum = 'vortag';
-  const NAMEN = { eroeffnung: 'Seit Eröffnung', ytd: String(h.getFullYear()), mtd: 'MTD', wtd: 'WTD', vortag: 'Vortag' };
+  const NAMEN = { eroeffnung: 'Seit Eröffnung', ytd: String(h.getFullYear()), mtd: 'Monat', wtd: 'Woche', vortag: 'Vortag' };
   const knopf = (z) => `<button class="chip${z === detailZeitraum ? ' aktiv' : ''}" data-detail-zeit="${z}">${NAMEN[z] || z}</button>`;
   document.getElementById('detail-chips').innerHTML = zeile1.map(knopf).join('') + '<span class="umbruch"></span>' + zeile2.map(knopf).join('');
 
@@ -5413,7 +5395,7 @@ function wertentwicklung(v, markt = true) {
 }
 
 // ---------- Auswahl „Entwicklung“ – gilt für die Depot-Seite und die Gewinn-Seite ----------
-const ZEITRAEUME_ENTW = { vortag: 'Vortag', wtd: 'WTD', mtd: 'MTD', gesamt: 'Seit Eröffnung' }; // kurz → lang
+const ZEITRAEUME_ENTW = { vortag: 'Vortag', wtd: 'Woche', mtd: 'Monat', gesamt: 'Seit Eröffnung' }; // kurz → lang
 
 // Jahre mit Kursdaten (für die zweite Auswahlzeile); ungültige Auswahl -> Seit Eröffnung
 function entwJahreListe() {
@@ -5695,9 +5677,6 @@ function hauptRendern() {
   document.getElementById('check-anzahl').textContent = offen.length
     ? `${wartet} warten auf deine Bestätigung – erst dann zählen sie im Depot.`
     : 'Kontostände fürs Tagesgeld prüfen.';
-  const depotHinweis = document.getElementById('check-hinweis-depot');
-  depotHinweis.hidden = checkHinweisWeg || !offen.length;
-  depotHinweis.querySelector('span').textContent = `${wartet} warten auf Bestätigung`;
 
   const tageSeitBackup = daten.letztesBackup ? (Date.now() - new Date(daten.letztesBackup)) / 864e5 : Infinity;
   document.getElementById('backup-hinweis').hidden = tageSeitBackup <= backupTage();
@@ -5740,7 +5719,8 @@ function hauptRendern() {
   const nc = naechsterCheck();
   document.getElementById('mehr-check').textContent = `nächster ${nc.getDate()}.${nc.getMonth() + 1}.`;
   const tageBackup = daten.letztesBackup ? Math.floor((Date.now() - new Date(daten.letztesBackup)) / 864e5) : null;
-  document.getElementById('mehr-backup').textContent = tageBackup == null ? 'noch keins' : tageBackup === 0 ? 'heute gesichert' : `vor ${tageBackup} ${tageBackup === 1 ? 'Tag' : 'Tagen'}`;
+  const mehrBackup = document.getElementById('mehr-backup');
+  if (mehrBackup) mehrBackup.textContent = tageBackup == null ? 'noch keins' : tageBackup === 0 ? 'heute gesichert' : `vor ${tageBackup} ${tageBackup === 1 ? 'Tag' : 'Tagen'}`;
   const plaene = daten.positionen.filter((p) => p.sparplan);
   const naechster = plaene.map((p) => naechsterTermin(p.sparplan.tag, heute())).sort((a, c) => a - c)[0];
   document.getElementById('mehr-sparplaene').textContent = naechster ? `nächster ${naechster.getDate()}.${naechster.getMonth() + 1}.` : '';
@@ -6133,7 +6113,7 @@ function befunde() {
           ...lohntNicht.map((x) => `${x.p.name}: geprüft, lohnt sich nicht – die Gebühren (≈\u00a0${geld(x.kosten)}) würden ${zahl(x.anteilKosten * 100, 0)}\u00a0% der Steuerersparnis fressen.`),
           ...ohneKosten.map((x) => `${x.p.name} (${depotName(x.p.depot)}): noch ohne Gebühren gerechnet – fehlen mir noch.`),
           ...(krypto ? ['Bitcoin zählt nicht zum Sparerpauschbetrag: Gewinne sind nach einem Jahr Haltedauer ohnehin steuerfrei, davor gilt eine eigene Freigrenze von 1.000 € – ein Wiederkauf würde die Jahresfrist neu starten.'] : []),
-          'Gerechnet mit den Gebühren unter Menü → Meine Daten → Gebühren je Depot – vor dem Handeln kurz im Preisverzeichnis prüfen.',
+          'Gerechnet mit den Gebühren unter Menü → Meine Daten → Depots & Ordergebühren – vor dem Handeln kurz im Preisverzeichnis prüfen.',
           'Der Vorteil kommt erst, wenn du später verkaufst. Verkaufst du in der Rente nur kleine Beträge im Freibetrag, fällt dort ohnehin wenig Steuer an.',
           'Verkauft werden zuerst die ältesten Anteile („first in, first out“) – die haben meist mehr Gewinn, du brauchst also eher weniger.'],
       },
@@ -7190,7 +7170,7 @@ async function fotoAuswerten() {
     });
     const j = await r.json().catch(() => ({}));
     // 501: Schlüssel fehlt; Antwort ohne „gefunden“: alter Vermittler-Code ohne /lesen
-    if (r.status === 501 || (r.ok && !('gefunden' in j))) throw new Error('Das Auslesen ist im Vermittler noch nicht eingerichtet (API-Schlüssel und neuer Vermittler-Code).');
+    if (r.status === 501 || (r.ok && !('gefunden' in j))) throw new Error('Das Auslesen ist im Vermittler noch nicht eingerichtet.');
     if (r.status === 401 || r.status === 403) throw new Error('Der Vermittler hat den Zugang abgelehnt.');
     if (!r.ok) throw new Error(j.fehler || `Fehler ${r.status}`);
     if (!j.gefunden || !(j.wert > 0)) { fotoZeichnen(`Nicht gefunden. ${j.fundstelle || ''} Fotografiere ggf. weitere Seiten oder tippe die Zahl selbst ein.`); return; }
@@ -7597,7 +7577,8 @@ function positionAnzeigen(id) {
     card.dataset.id = p.id;
     card.innerHTML = `
       <div class="posname"><span></span><small></small></div>
-      <div class="raster">
+      <p class="unter" style="margin: 0 0 4px"${kaeufe.length && !abw ? '' : ' hidden'}>Stück und Investiert rechnet die App aus den Käufen oben.</p>
+      <div class="raster"${kaeufe.length && !abw ? ' hidden' : ''}>
         <div><label class="feldname">Stück</label><input type="text" inputmode="decimal" class="e-stueck" value="${zahl(p.stueck, stueckStellen(p))}"></div>
         <div><label class="feldname">Investiert (€)</label><input type="text" inputmode="decimal" class="e-inv" value="${zahl(p.investiert, 2)}"></div>
       </div>
@@ -7624,7 +7605,7 @@ function positionAnzeigen(id) {
         <div><label class="feldname">Transaktionskosten (% p. a.)</label>
           <input type="text" inputmode="decimal" class="e-transaktion" placeholder="keine" value="${p.kosten && p.kosten.transaktion ? zahl(p.kosten.transaktion, 2) : ''}"></div>
       </div>
-      <p class="unter" style="margin: 8px 0 0">Laut Basisinformationsblatt des Fonds. Fließt in die Seite „Kosten“ ein.</p>
+      <p class="unter" style="margin: 8px 0 0">Laut Basisinformationsblatt des Fonds. Fließt in „Fondskosten“ ein.</p>
       <div class="raster" style="margin-top: 12px">
         <div><label class="feldname">Sparrate (€ pro Monat)</label>
           <input type="text" inputmode="decimal" class="e-sparrate" placeholder="kein Sparplan" value="${p.sparplan ? zahl(p.sparplan.betrag, 2) : ''}"></div>
@@ -7638,6 +7619,7 @@ function positionAnzeigen(id) {
 }
 
 // Kaufformular: Datum heute, Stück = Investment ÷ Kurs + Gratis-Aktien (überschreibbar)
+let kaufAusCheck = false; // Kauf aus dem Monats-Check heraus: danach zurück in den Check
 let kaufBearbeitet = null; // id des Kaufs, der gerade bearbeitet wird (sonst neuer Kauf)
 
 // Betrag der Gratis-Aktien eines Kaufs zum Kaufkurs (Kurs = selbst bezahltes Investment ÷ bezahlte Aktien)
@@ -7930,7 +7912,7 @@ function kaufSpeichern() {
   p.stueck += b.stueck;
   p.investiert += b.betrag;
   speichern();
-  positionAnzeigen(p.id);
+  if (kaufAusCheck) { kaufAusCheck = false; checkAnzeigen(); } else positionAnzeigen(p.id);
   toast(`Kauf gespeichert: ${zahl(b.stueck, 4)} Stück für ${geld(b.betrag)}`, null, null, 3000);
   kurseHolen(); // Werte und Bestandskopie aktualisieren
 }
@@ -8677,6 +8659,10 @@ document.addEventListener('click', (e) => {
   if (sp) { steuerPostenBestaetigen(sp); return; }
   const fsa = e.target.closest('[data-freistellung]')?.dataset.freistellung;
   if (fsa) { freistellungErfassen(fsa); return; }
+  const tgb = e.target.closest('[data-tg-bearbeiten]')?.dataset.tgBearbeiten;
+  if (tgb) { tgKontenAnzeigen(tgb); return; }
+  const pa = e.target.closest('[data-pos-angaben]')?.dataset.posAngaben;
+  if (pa) { positionAnzeigen(pa); return; }
   const tgk = e.target.closest('[data-tg-konto]')?.dataset.tgKonto;
   if (tgk) { tgKontoAnzeigen(tgk); return; }
   const posZeile = e.target.closest('[data-pos]');
@@ -8702,7 +8688,7 @@ document.addEventListener('click', (e) => {
     'check-extra-kauf': () => checkExtra('kauf'),
     'check-extra-gebuehr': () => checkExtra('gebuehr'),
     'check-zurueck': () => zeige('ansicht-check'),
-    'check-kauf-neu': () => { positionAnzeigen(document.getElementById('kauf-pos-wahl').value); kaufNeu(); },
+    'check-kauf-neu': () => { positionAnzeigen(document.getElementById('kauf-pos-wahl').value); kaufNeu(); kaufAusCheck = true; },
     aktualisieren: kurseHolen,
     'vermoegen-liste': vermoegenAnzeigen,
     arten: artenAnzeigen,
@@ -8734,7 +8720,7 @@ document.addEventListener('click', (e) => {
     'menue-zu': () => {},
     sparplaene: sparplaeneAnzeigen,
     tagesgeld: tagesgeldAnzeigen,
-    'tg-konten': tgKontenAnzeigen,
+    'tg-konten': () => tgKontenAnzeigen(null),
     positionen: positionenAnzeigen,
     tops: () => { zeige('ansicht-gewinn'); gewinnAnzeigen(); }, // Tops & Lows = Gewinn-Seite (Rangliste)
     'tg-speichern': tgSpeichern,
@@ -8785,7 +8771,7 @@ document.addEventListener('click', (e) => {
     'push-aus': pushAusschalten,
     'positionen-speichern': positionenSpeichern,
     'position-speichern': positionenSpeichern,
-    'kauf-neu': kaufNeu,
+    'kauf-neu': () => { kaufAusCheck = false; kaufNeu(); },
     'wp-neu': wpNeu,
     'wpn-suchen': wpnSuchen,
     'wpn-speichern': wpnSpeichern,
@@ -8794,7 +8780,7 @@ document.addEventListener('click', (e) => {
     'verkauf-abbrechen': () => { document.getElementById('verkauf-formular').hidden = true; document.getElementById('verkauf-neu-knopf').hidden = false; verkaufBearbeitet = false; },
     'angaben-angleichen': angabenAngleichen,
     'kauf-speichern': kaufSpeichern,
-    'kauf-abbrechen': () => positionAnzeigen(positionId),
+    'kauf-abbrechen': () => { if (kaufAusCheck) { kaufAusCheck = false; checkAnzeigen(); } else positionAnzeigen(positionId); },
     'kauf-loeschen': () => kaufLoeschen(kaufBearbeitet),
     'vermittler-speichern': () => {
       daten.vermittler = document.getElementById('vermittler').value.trim();
