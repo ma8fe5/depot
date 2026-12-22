@@ -524,12 +524,6 @@
   .wpn-suche input { flex: 1; min-width: 0; }
   .wpn-suche .knopf { flex: 0 0 auto; margin: 0; }
   #wpn-treffer li.gewaehlt { box-shadow: inset 3px 0 0 var(--akzent); }
-  .st-abgleich-kopf { padding: 14px 18px 10px; font-size: 15px; }
-  .st-abgleich-kopf .rt-zielbalken { margin-top: 8px; }
-  .st-abgleich li { gap: 10px; }
-  .st-abgleich .name small { white-space: normal; }
-  .st-abgleich .ok { color: var(--gruen, #1a9e4b); font-size: 14px; font-weight: 600; white-space: nowrap; }
-  .st-abgleich .offen-text { color: #c77700; }
   .st-stimmt { flex-shrink: 0; border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px; font-weight: 600; background: var(--akzent); color: #fff; }
   .st-pruef div { display: flex; gap: 8px; align-items: baseline; font-size: 14px; padding: 3px 0; }
   .st-pruef div b { flex-shrink: 0; width: 16px; text-align: center; }
@@ -1430,15 +1424,7 @@
       <div class="st-pruef" id="st-pruef"></div>
     </div>
     <div class="karte liste-karte"><ul class="liste st-konten" id="st-liste"></ul></div>
-    <p class="unter" style="margin: -4px 18px 12px; font-size: 13px">Antippen zeigt, woraus die Erträge bestehen, und dort trägst du Beträge und Freistellungsaufträge ein. Fragezeichen = Angabe fehlt noch.</p>
-    <div id="st-abgleich-block">
-      <div class="abschnitt">Abgleich mit dem Online-Banking</div>
-      <div class="karte liste-karte">
-        <div class="st-abgleich-kopf"><b id="st-abgleich-stand"></b><div class="rt-zielbalken" id="st-abgleich-balken"><i></i></div></div>
-        <ul class="liste st-abgleich" id="st-abgleich"></ul>
-      </div>
-      <p class="unter" style="margin: -4px 18px 12px; font-size: 13px">Zeile antippen → Auftrag und Beträge ändern. Wer einträgt, hat abgeglichen. „Stimmt“ nur, wenn sich nichts geändert hat. Jede Bank fragt die App nach 3 Monaten wieder.</p>
-    </div>
+    <p class="unter" style="margin: -4px 18px 12px; font-size: 13px"><span id="st-legende">Antippen zeigt, woraus die Erträge bestehen, und dort trägst du Beträge und Freistellungsaufträge ein. Fragezeichen = Angabe fehlt noch.</span></p>
     <p class="fuss" id="st-fuss"></p>
   </section>
 
@@ -1740,7 +1726,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-22.1046'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1056'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6676,6 +6662,14 @@ function kontenZeichnen(jahr, u) {
         ? `<div><b class="offen">?</b><span>Freistellungsauftrag noch nicht eingetragen: ${namen(unbekannt)}</span></div>`
         : `<div><b class="pos">✓</b><span>Jedes Konto hat einen Freistellungsauftrag, der reicht${zeilen.some((z) => z.auftrag === 'ok?') ? ' <small>(soweit die Erträge bekannt sind)</small>' : ''}</span></div>`,
   ];
+  // laufendes Jahr: Abgleich mit dem Online-Banking je Freistellungsauftrag
+  const abgleich = jahr === heute().getFullYear() ? new Map(fsaAbgleich().map((x) => [x.id, x])) : null;
+  if (abgleich) {
+    const offen = [...abgleich.values()].filter((x) => x.offen);
+    pruef.push(offen.length
+      ? `<div><b class="offen">○</b><span>${offen.length} von ${abgleich.size} noch mit dem Online-Banking abgleichen</span></div>`
+      : `<div><b class="pos">✓</b><span>Alle Freistellungsaufträge mit dem Online-Banking abgeglichen</span></div>`);
+  }
   const pruefEl = document.getElementById('st-pruef');
   pruefEl.innerHTML = pruef.join('');
 
@@ -6694,17 +6688,19 @@ function kontenZeichnen(jahr, u) {
     neu(`<span>${titel}</span><span>${summe}</span>`, 'st-gruppe');
     for (const z of gz) {
       const stern = z.geteilt.length > 1 ? sterne.get(z.stelle.id).zeichen : '';
+      const ab = abgleich && z.stelle ? abgleich.get(z.stelle.id) : null;
+      const marke = !abgleich ? ' <span class="pos">✓</span>' : ab && !ab.offen ? ' <span class="pos">✓</span>' : ' <span class="offen">○</span>';
       const auftrag = {
-        ohne: '<span>kein Abzug <span class="pos">✓</span></span>',
+        ohne: '<small>kein Abzug</small>',
         unbekannt: '<span class="offen">?</span>',
         knapp: `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}<small class="neg">zu knapp</small>`,
-        'ok?': `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}`,
-        ok: `${geldGanz(z.stelle && z.stelle.beantragt)}${stern} <span class="pos">✓</span>`,
+        'ok?': `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}${abgleich ? marke : ''}`,
+        ok: `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}${marke}`,
       }[z.auftrag];
       const li = neu(`<span class="name"><span class="n"></span></span><span class="st-ertrag">${z.ertrag == null ? '<span class="offen">?</span>' : geld(z.ertrag)}</span><span class="st-auftrag">${auftrag}</span>`, 'tippbar');
       li.dataset.stKonto = z.k.id;
       li.querySelector('.n').textContent = z.k.name;
-      if (stOffen === z.k.id) kontoDetails(z, neu);
+      if (stOffen === z.k.id) kontoDetails(z, neu, ab);
     }
   }
   for (const s of sterne.values()) neu(`<span class="name unter" style="font-size: 13px; white-space: normal">${s.zeichen} ein gemeinsamer Freistellungsauftrag für ${s.namen.replace(/[<>&]/g, '')}</span>`);
@@ -6714,7 +6710,7 @@ function kontenZeichnen(jahr, u) {
 // Einzelheiten eines Kontos: je Zeile nur Name, Betrag und Zeichen (✓ bestätigt · ≈ geschätzt · ? fehlt).
 // Erklärungen stehen in der Eingabe beim Antippen. Der Bankwert („Laut Bank verwendet“) ist eine Zeile; weicht er
 // von der Rechnung der App ab, steht der Unterschied als Satz darunter (keine eigene Zeile mehr).
-function kontoDetails(z, neu) {
+function kontoDetails(z, neu, ab = null) {
   const zeile = (name, tag, wertHTML, schluessel) => {
     const li = neu(`<span class="name"><span class="n"></span></span><span class="wert">${wertHTML}</span>`, 'tippbar st-unter st-schlank');
     li.querySelector('.n').textContent = name;
@@ -6751,6 +6747,16 @@ function kontoDetails(z, neu) {
   li.dataset.freistellung = s.id;
   li.querySelector('small').textContent = !s.abzug ? 'kein Auftrag nötig' : andere ? `gemeinsam mit ${andere}` : '';
   li.querySelector('.wert').innerHTML = !s.abzug ? '<small>–</small>' : z.auftrag === 'unbekannt' ? '<small class="offen">eintragen</small>' : geldGanz(s.beantragt);
+  if (!ab || !s.abzug) return;
+  const la = neu('<span class="name"><span class="n">Online-Banking abgleichen</span><small></small></span><span class="wert"></span>', 'st-unter st-schlank');
+  if (ab.offen && !ab.auftragFehlt) {
+    la.querySelector('small').textContent = 'Auftrag und „verwendet“ wie bei der Bank?';
+    la.querySelector('.wert').innerHTML = `<button class="st-stimmt" data-fsa-stimmt="${s.id.replace(/"/g, '&quot;')}">Stimmt</button>`;
+  } else if (ab.offen) {
+    la.querySelector('small').textContent = 'erst den Freistellungsauftrag eintragen';
+  } else {
+    la.querySelector('.wert').innerHTML = `<span class="pos">✓ ${new Date(ab.datum).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}</span>`;
+  }
 }
 
 // Seite neu zeichnen, ohne nach oben zu springen (Aufklappen, Eintragen)
@@ -6787,7 +6793,9 @@ function steuerAnzeigen() {
   document.getElementById('st-balken').querySelector('i').style.width = `${Math.min(100, (u.pflichtig / u.freibetrag) * 100)}%`;
   document.getElementById('st-unter').textContent = `von ${geldGanz(u.freibetrag)} steuerfrei (Sparerpauschbetrag, gemeinsam)`;
   kontenZeichnen(steuerAnsichtJahr, u);
-  abgleichZeichnen();
+  document.getElementById('st-legende').textContent = steuerAnsichtJahr === h.getFullYear()
+    ? '✓ mit dem Online-Banking abgeglichen (letzte 3 Monate) · ○ abgleichen – antippen · ? Betrag fehlt. Eintragen zählt als abgeglichen.'
+    : 'Antippen zeigt, woraus die Erträge bestehen. ? = Betrag fehlt.';
   document.getElementById('st-fuss').textContent =
     `Gezählt wird der steuerpflichtige Teil: Zinsen, Dividenden, Gewinne aus Verkäufen und die Vorabpauschale (davon 70 %, Basiszins ${BASISZINS[steuerAnsichtJahr - 1] != null ? zahl(BASISZINS[steuerAnsichtJahr - 1], 2) + ' %' : '–'} laut BMF). ` +
     'Kursgewinne zählen erst, wenn du verkaufst. Ausschüttungen von Fonds sind noch nicht enthalten. Keine Steuerberatung.';
@@ -6880,43 +6888,6 @@ function fsaAbgleich() {
     };
   });
 }
-function abgleichZeichnen() {
-  const block = document.getElementById('st-abgleich-block');
-  block.hidden = steuerAnsichtJahr !== heute().getFullYear();
-  if (block.hidden) return;
-  const liste = fsaAbgleich();
-  const fertig = liste.filter((x) => !x.offen).length;
-  document.getElementById('st-abgleich-stand').textContent = `${fertig} von ${liste.length} abgeglichen`;
-  document.getElementById('st-abgleich-balken').querySelector('i').style.width = `${liste.length ? (fertig / liste.length) * 100 : 0}%`;
-  const ul = document.getElementById('st-abgleich');
-  ul.innerHTML = '';
-  for (const x of [...liste.filter((y) => y.offen), ...liste.filter((y) => !y.offen)]) {
-    const li = document.createElement('li');
-    li.className = 'tippbar';
-    li.dataset.fsaZeile = x.id;
-    li.innerHTML = '<span class="name"><span class="n"></span><small></small></span>';
-    li.querySelector('.n').textContent = x.name;
-    const sm = li.querySelector('small');
-    const teil = (text, offen) => { const sp = document.createElement('span'); sp.textContent = text; if (offen) sp.className = 'offen-text'; sm.append(sp); };
-    teil('Auftrag ');
-    if (x.auftragFehlt) teil('fehlt – eintragen', true); else teil(geldGanz(x.beantragt));
-    teil(' · verwendet ');
-    if (x.luecke) teil('? eintragen', true); else teil(`≈ ${geld(x.verwendet)}`);
-    if (x.offen) {
-      const b = document.createElement('button');
-      b.className = 'st-stimmt';
-      b.dataset.fsaStimmt = x.id;
-      b.textContent = x.auftragFehlt ? 'Eintragen' : 'Stimmt';
-      li.append(b);
-    } else {
-      const ok = document.createElement('span');
-      ok.className = 'ok';
-      ok.textContent = `✓ ${new Date(x.datum).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}`;
-      li.append(ok);
-    }
-    ul.append(li);
-  }
-}
 // „Stimmt“: nur mit eingetragenem Auftrag; fehlt ein Betrag, erst nachfragen
 function fsaStimmt(id) {
   const x = fsaAbgleich().find((y) => y.id === id);
@@ -6929,16 +6900,6 @@ function fsaStimmt(id) {
   steuerNeuZeichnen();
   toast(`${x.kurz} abgeglichen – die App fragt in 3 Monaten wieder.`);
 }
-// Zeile antippen: das Konto in der Liste oben aufklappen und dorthin springen
-function fsaZeileOeffnen(id) {
-  const x = fsaAbgleich().find((y) => y.id === id);
-  if (!x || !x.konto) { freistellungErfassen(id); return; }
-  stOffen = x.konto;
-  steuerAnzeigen();
-  const el = document.querySelector(`[data-st-konto="${CSS.escape(x.konto)}"]`);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
 function fsaLage() {
   const jahr = heute().getFullYear();
   const freibetrag = steuerUebersicht(jahr).freibetrag;
@@ -8704,8 +8665,6 @@ document.addEventListener('click', (e) => {
   if (sj) { steuerAnsichtJahr = Number(sj); steuerAnzeigen(); return; }
   const fst = e.target.closest('[data-fsa-stimmt]')?.dataset.fsaStimmt;
   if (fst) { fsaStimmt(fst); return; }
-  const fzl = e.target.closest('[data-fsa-zeile]')?.dataset.fsaZeile;
-  if (fzl) { fsaZeileOeffnen(fzl); return; }
   const stk = e.target.closest('[data-st-konto]')?.dataset.stKonto;
   if (stk) { stOffen = stOffen === stk ? null : stk; steuerNeuZeichnen(); return; }
   const wpt = e.target.closest('[data-wpn-treffer]')?.dataset.wpnTreffer;
@@ -8804,7 +8763,7 @@ document.addEventListener('click', (e) => {
     'angaben-zurueck': () => hauptAnzeigen(),
     'steuer-hinweis-weg': () => { steuerHinweisWeg = true; hauptRendern(); },
     'fsa-hinweis-weg': () => { fsaHinweisWeg = true; hauptRendern(); },
-    'fsa-ansehen': () => { steuerAnsichtJahr = heute().getFullYear(); stOffen = null; steuerAnzeigen(); const el = document.getElementById('st-abgleich-block'); if (el) el.scrollIntoView({ block: 'start' }); },
+    'fsa-ansehen': () => { steuerAnsichtJahr = heute().getFullYear(); stOffen = null; steuerAnzeigen(); const el = document.getElementById('st-liste'); if (el) el.scrollIntoView({ block: 'start' }); },
     rente: () => { zeige('ansicht-rente'); renteAnzeigen(); },
     'rt-einkommen': () => rtUnterseite('ansicht-rt-einkommen'),
     'rt-depot': () => rtUnterseite('ansicht-rt-depot'),
