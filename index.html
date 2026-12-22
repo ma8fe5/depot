@@ -1715,7 +1715,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-22.1150'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1153'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6905,9 +6905,15 @@ function fsaHinweis() {
   let text = '';
   if (kurse) {
     const l = fsaLage();
+    const j = heute().getFullYear();
+    var fehlen = kontenZeilen(j, steuerUebersicht(j)).filter((z) => z.luecke);
     const namen = (liste) => (liste.length > 2 ? `${liste.length} Banken` : liste.map((x) => x.name).join(' und '));
     if (l.unnoetig >= 1) {
       text = `Bei ${namen(l.zuWenig)} zu klein – sonst ≈ ${geld(Math.max(1, Math.round(l.unnoetig * ABGELTUNG)))} Steuer, obwohl Freibetrag frei ist.`;
+    } else if (fehlen.length) {
+      // fehlende Beträge im laufenden Jahr (Konten „in … enthalten“ zählen nicht)
+      const n = fehlen.map((z) => z.k.name);
+      text = `${n.length} ${n.length === 1 ? 'Betrag fehlt' : 'Beträge fehlen'}: ${n.length > 3 ? `${n.slice(0, 3).join(', ')} und ${n.length - 3} weitere` : n.join(', ')}`;
     } else if (l.offen.length) {
       // konkret: wie viele offen und welche (bis 3 Namen)
       const n = l.offen.map((x) => x.kurz);
@@ -6915,6 +6921,7 @@ function fsaHinweis() {
     }
   }
   document.getElementById('fsa-hinweis').hidden = fsaHinweisWeg || !text;
+  document.querySelector('#fsa-hinweis .knopf').textContent = typeof fehlen !== 'undefined' && fehlen.length && !/zu klein/.test(text) ? 'Jetzt eintragen' : 'Jetzt abgleichen';
   document.getElementById('fsa-hinweis-text').textContent = text;
 }
 
