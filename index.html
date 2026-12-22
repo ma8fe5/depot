@@ -516,6 +516,7 @@
   .entw-kopf .chips { margin: 0; }
   .entw-kopf .chip { min-width: 40px; justify-content: center; }
   .st-pruef { margin-top: 10px; }
+  #st-liste [title] { cursor: help; }
   /* Startseite: nur der wichtigste Hinweis (der erste sichtbare), weitere erst nach Erledigen/Wegtippen */
   #ansicht-start .hinweis:not([hidden]) ~ .hinweis { display: none; }
   .st-schlank .n .st-tag { font-size: 12px; color: var(--text-3); font-weight: 400; }
@@ -1413,7 +1414,7 @@
       <div class="st-pruef" id="st-pruef"></div>
     </div>
     <div class="karte liste-karte"><ul class="liste st-konten" id="st-liste"></ul></div>
-    <p class="unter" style="margin: -4px 18px 12px; font-size: 13px"><span id="st-legende">Antippen zeigt, woraus die Erträge bestehen, und dort trägst du Beträge und Freistellungsaufträge ein. Fragezeichen = Angabe fehlt noch.</span></p>
+
     <p class="fuss" id="st-fuss"></p>
   </section>
 
@@ -1714,7 +1715,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-22.1148'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1150'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6667,8 +6668,6 @@ function kontenZeichnen(jahr, u) {
   if (!zeilen.length) { ul.innerHTML = '<li><span class="name unter">Keine Konten für dieses Jahr.</span></li>'; return; }
   const neu = (html, klasse) => { const li = document.createElement('li'); if (klasse) li.className = klasse; li.innerHTML = html; ul.appendChild(li); return li; };
   neu('<span></span><span class="st-ertrag">Erträge</span><span class="st-auftrag">Auftrag</span><span style="width: 9px"></span>', 'st-kopf');
-  const sterne = new Map(); // gemeinsamer Auftrag mehrerer Konten → Fußnote mit *
-  for (const z of zeilen) if (z.geteilt.length > 1 && !sterne.has(z.stelle.id)) sterne.set(z.stelle.id, { zeichen: '*'.repeat(sterne.size + 1), stelle: z.stelle, namen: namen(z.geteilt) });
   for (const [g, titel] of Object.entries(ST_GRUPPEN)) {
     const gz = zeilen.filter((z) => (ST_GRUPPEN[z.k.gruppe] ? z.k.gruppe : 'depot') === g);
     if (!gz.length) continue;
@@ -6676,23 +6675,22 @@ function kontenZeichnen(jahr, u) {
     const summe = gz.every((z) => z.ertrag == null && z.enthaltenIn) ? '–' : gz.every((z) => z.ertrag == null) ? '? €' : `${geld(bekannt)}${luecke ? ' + ?' : ''}`;
     neu(`<span>${titel}</span><span>${summe}</span>`, 'st-gruppe');
     for (const z of gz) {
-      const stern = z.geteilt.length > 1 ? sterne.get(z.stelle.id).zeichen : '';
+      const stern = '';
       const ab = abgleich && z.stelle ? abgleich.get(z.stelle.id) : null;
-      const marke = !abgleich ? ' <span class="pos">✓</span>' : ab && !ab.offen ? ' <span class="pos">✓</span>' : ' <span class="offen">○</span>';
+      const marke = !abgleich ? ' <span class="pos" title="Freistellungsauftrag reicht">✓</span>' : ab && !ab.offen ? ' <span class="pos" title="Mit dem Online-Banking abgeglichen (in den letzten 3 Monaten)">✓</span>' : ' <span class="offen" title="Noch abgleichen: antippen, Auftrag mit der Bank vergleichen und „Stimmt“ tippen – oder einen Wert eintragen">○</span>';
       const auftrag = {
         ohne: '<small>kein Abzug</small>',
-        unbekannt: '<span class="offen">?</span>',
+        unbekannt: '<span class="offen" title="Freistellungsauftrag noch nicht eingetragen: antippen und eintragen">?</span>',
         knapp: `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}<small class="neg">zu knapp</small>`,
         'ok?': `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}${abgleich ? marke : ''}`,
         ok: `${geldGanz(z.stelle && z.stelle.beantragt)}${stern}${marke}`,
       }[z.auftrag];
-      const li = neu(`<span class="name"><span class="n"></span></span><span class="st-ertrag">${z.ertrag == null ? (z.enthaltenIn ? '<span class="unter">–</span>' : '<span class="offen">?</span>') : geld(z.ertrag)}</span><span class="st-auftrag">${auftrag}</span>`, 'tippbar');
+      const li = neu(`<span class="name"><span class="n"></span></span><span class="st-ertrag">${z.ertrag == null ? (z.enthaltenIn ? '<span class="unter" title="Steckt im Bankwert des gemeinsamen Auftrags – antippen für Einzelheiten">–</span>' : '<span class="offen" title="Betrag fehlt noch: antippen und eintragen">?</span>') : geld(z.ertrag)}</span><span class="st-auftrag">${auftrag}</span>`, 'tippbar');
       li.dataset.stKonto = z.k.id;
       li.querySelector('.n').textContent = z.k.name;
       if (stOffen === z.k.id) kontoDetails(z, neu, ab);
     }
   }
-  for (const s of sterne.values()) neu(`<span class="name unter" style="font-size: 13px; white-space: normal">${s.zeichen} ein gemeinsamer Freistellungsauftrag für ${s.namen.replace(/[<>&]/g, '')}</span>`);
 }
 
 // Aufgeklappt: die einzelnen Erträge (antippen = eintragen/bestätigen), der Freistellungsauftrag, bei Depots „Verkauf eintragen“
@@ -6707,21 +6705,21 @@ function kontoDetails(z, neu, ab = null) {
     if (schluessel) li.dataset.steuerPosten = schluessel;
     return li;
   };
-  const zeichen = (x) => (x.bestaetigt != null ? ' <span class="pos">✓</span>' : '');
+  const zeichen = (x) => (x.bestaetigt != null ? ' <span class="pos" title="Bestätigt (z. B. mit der Jahressteuerbescheinigung)">✓</span>' : '');
   if (z.enthaltenIn) zeile('Erträge', '', `<small>in ${z.enthaltenIn.replace(/[<>&]/g, '')} enthalten</small>`, null);
   for (const x of z.enthaltenIn ? [] : z.posten) {
     if (x.schluessel.startsWith('sonst:')) continue; // steht als Satz unter „Laut Bank verwendet“
     const name = x.schluessel.startsWith('verkauf:') ? 'Gewinn aus Verkauf' : x.name;
     const wert = x.steuerfrei ? `<small>${x.betrag != null ? geld(x.betrag) : '–'} · zählt nicht</small>`
       : x.betrag == null ? '<small class="offen">? eintragen</small>'
-      : `${x.bestaetigt == null ? '≈ ' : ''}${geld(x.betrag)}${zeichen(x)}`;
+      : `${x.bestaetigt == null ? '<span title="Geschätzt von der App – antippen, um den echten Betrag einzutragen">≈</span> ' : ''}${geld(x.betrag)}${zeichen(x)}`;
     zeile(name, x.steuerfrei ? 'steuerfrei' : x.kurz || '', wert, x.schluessel);
   }
   if (z.k.quelle && z.k.quelle.startsWith('depot:')) {
     const depot = z.k.quelle.slice(6), schl = `ueberschrieben:${depot}`;
     const b = ((daten.steuer || {})[steuerAnsichtJahr] || {})[schl];
     const abw = z.posten.find((x) => x.schluessel === `sonst:${depot}`);
-    const li = zeile('Laut Bank verwendet', '', b ? `${geld(b.betrag)}${abw ? '' : ' <span class="pos">✓ passt</span>'}` : '<small class="offen">eintragen</small>', schl);
+    const li = zeile('Laut Bank verwendet', '', b ? `${geld(b.betrag)}${abw ? '' : ' <span class="pos" title="Bankwert und Rechnung der App stimmen überein">✓ passt</span>'}` : '<small class="offen">eintragen</small>', schl);
     if (b && abw) {
       const sm = document.createElement('small');
       sm.className = 'st-satz';
@@ -6784,9 +6782,6 @@ function steuerAnzeigen() {
   document.getElementById('st-balken').querySelector('i').style.width = `${Math.min(100, (u.pflichtig / u.freibetrag) * 100)}%`;
   document.getElementById('st-unter').textContent = `von ${geldGanz(u.freibetrag)} steuerfrei (Sparerpauschbetrag, gemeinsam)`;
   kontenZeichnen(steuerAnsichtJahr, u);
-  document.getElementById('st-legende').textContent = steuerAnsichtJahr === h.getFullYear()
-    ? '✓ mit dem Online-Banking abgeglichen (letzte 3 Monate) · ○ abgleichen – antippen · ? Betrag fehlt. Eintragen zählt als abgeglichen.'
-    : 'Antippen zeigt, woraus die Erträge bestehen. ? = Betrag fehlt.';
   document.getElementById('st-fuss').textContent =
     `Gezählt wird der steuerpflichtige Teil: Zinsen, Dividenden, Gewinne aus Verkäufen und die Vorabpauschale (davon 70 %, Basiszins ${BASISZINS[steuerAnsichtJahr - 1] != null ? zahl(BASISZINS[steuerAnsichtJahr - 1], 2) + ' %' : '–'} laut BMF). ` +
     'Kursgewinne zählen erst, wenn du verkaufst. Ausschüttungen von Fonds sind noch nicht enthalten. Keine Steuerberatung.';
