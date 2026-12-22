@@ -516,6 +516,10 @@
   .entw-kopf .chips { margin: 0; }
   .entw-kopf .chip { min-width: 40px; justify-content: center; }
   .st-pruef { margin-top: 10px; }
+  .st-schlank .n .st-tag { font-size: 12px; color: var(--text-3); font-weight: 400; }
+  .st-schlank .name small:empty { display: none; }
+  .st-schlank .st-satz { display: block; font-size: 12px; color: var(--text-2); white-space: normal; margin-top: 2px; }
+  .st-schlank .wert small { font-size: 13px; }
   .wpn-suche { display: flex; gap: 8px; }
   .wpn-suche input { flex: 1; min-width: 0; }
   .wpn-suche .knopf { flex: 0 0 auto; margin: 0; }
@@ -1736,7 +1740,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-22.1035'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1046'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6495,7 +6499,8 @@ function steuerPosten(jahr) {
     if (!(p.dividende > 0) || legtWiederAn(p)) continue;
     const k = kurse && kurse.preise[p.id];
     if (!k) continue;
-    posten.push({ schluessel: `div:${p.id}`, name: `Dividende ${p.name}`, art: `${zahl(p.dividende, 2)} € je Aktie`, schaetzung: stueckAm(p, k, `${jahr}-06-30`) * p.dividende, anteil: 1 });
+    // aus dem steuerlichen Einlagekonto (z. B. Telekom): steuerfrei, belastet den Freibetrag nicht – senkt nur den Kaufpreis fürs Finanzamt
+    posten.push({ schluessel: `div:${p.id}`, name: `Dividende ${p.name}`, art: `${zahl(p.dividende, 2)} € je Aktie${p.dividendeSteuerfrei ? ' · steuerfrei aus dem Einlagekonto, zählt nicht' : ''}`, schaetzung: stueckAm(p, k, `${jahr}-06-30`) * p.dividende, anteil: p.dividendeSteuerfrei ? 0 : 1, ...(p.dividendeSteuerfrei ? { steuerfrei: true } : {}) });
   }
   // Vorabpauschale für das Vorjahr (Zufluss 2.1.), Teilfreistellung 30 % bei Aktienfonds
   for (const p of daten.positionen) {
@@ -6504,7 +6509,7 @@ function steuerPosten(jahr) {
     if (!k) continue;
     const v = vorabpauschale(p, k, jahr - 1);
     if (v.betrag != null && v.betrag < 0.005 && !bestaetigt[`vap:${p.id}`]) continue;
-    posten.push({ schluessel: `vap:${p.id}`, name: p.name, art: `Vorabpauschale für ${jahr - 1} · 30 % steuerfrei`, schaetzung: v.betrag, hinweis: v.grund, anteil: 0.7 });
+    posten.push({ schluessel: `vap:${p.id}`, name: p.name, kurz: 'Vorabpauschale', art: `Vorabpauschale für ${jahr - 1} · 30 % steuerfrei`, schaetzung: v.betrag, hinweis: v.grund, anteil: 0.7 });
   }
   // Gewinne aus Verkäufen: aus den verbuchten Verkäufen je Depot – oder selbst eingetragen in daten.steuer[jahr]['verkauf:<Depot>']
   const ausVerkauf = {};
@@ -6706,37 +6711,45 @@ function kontenZeichnen(jahr, u) {
 }
 
 // Aufgeklappt: die einzelnen Erträge (antippen = eintragen/bestätigen), der Freistellungsauftrag, bei Depots „Verkauf eintragen“
+// Einzelheiten eines Kontos: je Zeile nur Name, Betrag und Zeichen (✓ bestätigt · ≈ geschätzt · ? fehlt).
+// Erklärungen stehen in der Eingabe beim Antippen. Der Bankwert („Laut Bank verwendet“) ist eine Zeile; weicht er
+// von der Rechnung der App ab, steht der Unterschied als Satz darunter (keine eigene Zeile mehr).
 function kontoDetails(z, neu) {
+  const zeile = (name, tag, wertHTML, schluessel) => {
+    const li = neu(`<span class="name"><span class="n"></span></span><span class="wert">${wertHTML}</span>`, 'tippbar st-unter st-schlank');
+    li.querySelector('.n').textContent = name;
+    if (tag) { const t = document.createElement('small'); t.className = 'st-tag'; t.textContent = tag; li.querySelector('.n').append(' ', t); }
+    if (schluessel) li.dataset.steuerPosten = schluessel;
+    return li;
+  };
+  const zeichen = (x) => (x.bestaetigt != null ? ' <span class="pos">✓</span>' : '');
   for (const x of z.posten) {
-    const status = x.bestaetigt != null ? '<small class="pos">✓ bestätigt</small>'
-      : x.betrag == null ? '<small class="offen">eintragen</small>' : `<small>${x.stand || 'geschätzt'}</small>`;
-    const li = neu(`<span class="name"><span class="n"></span><small></small></span><span class="wert">${x.betrag != null ? geld(x.betrag) : '–'}${status}</span>`, 'tippbar st-unter');
-    li.dataset.steuerPosten = x.schluessel.startsWith('sonst:') ? `ueberschrieben:${x.schluessel.slice(6)}` : x.schluessel;
-    li.querySelector('.n').textContent = x.name;
-    li.querySelector('small').textContent = x.hinweis ? `${x.art} · ${x.hinweis}` : x.art;
+    if (x.schluessel.startsWith('sonst:')) continue; // steht als Satz unter „Laut Bank verwendet“
+    const name = x.schluessel.startsWith('verkauf:') ? 'Gewinn aus Verkauf' : x.name;
+    const wert = x.steuerfrei ? `<small>${x.betrag != null ? geld(x.betrag) : '–'} · zählt nicht</small>`
+      : x.betrag == null ? '<small class="offen">? eintragen</small>'
+      : `${x.bestaetigt == null ? '≈ ' : ''}${geld(x.betrag)}${zeichen(x)}`;
+    zeile(name, x.steuerfrei ? 'steuerfrei' : x.kurz || '', wert, x.schluessel);
   }
   if (z.k.quelle && z.k.quelle.startsWith('depot:')) {
-    const schl = `ueberschrieben:${z.k.quelle.slice(6)}`;
+    const depot = z.k.quelle.slice(6), schl = `ueberschrieben:${depot}`;
     const b = ((daten.steuer || {})[steuerAnsichtJahr] || {})[schl];
-    const li = neu('<span class="name"><span class="n">Durch Nutzer überschrieben</span><small></small></span><span class="wert"></span>', 'tippbar st-unter');
-    li.dataset.steuerPosten = schl;
-    li.querySelector('small').textContent = b
-      ? `Wert der Bank, Stand ${new Date(b.datum + 'T00:00:00').toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} · gilt statt der Rechnung der App`
-      : 'Wert der Bank eintragen: Freistellungsauftrag → „verbraucht“';
-    li.querySelector('.wert').innerHTML = b ? geld(b.betrag) : '<small class="offen">eintragen</small>';
-  }
-  if (z.k.quelle && z.k.quelle.startsWith('depot:') && !z.posten.some((x) => x.schluessel.startsWith('verkauf:'))) {
-    const li = neu('<span class="name"><span class="n">Gewinn aus Verkauf eintragen</span><small>steht auf der Verkaufsabrechnung</small></span><span class="wert"><small class="offen">eintragen</small></span>', 'tippbar st-unter');
-    li.dataset.steuerPosten = `verkauf:${z.k.quelle.slice(6)}`;
+    const abw = z.posten.find((x) => x.schluessel === `sonst:${depot}`);
+    const li = zeile('Laut Bank verwendet', '', b ? `${geld(b.betrag)}${abw ? '' : ' <span class="pos">✓ passt</span>'}` : '<small class="offen">eintragen</small>', schl);
+    if (b && abw) {
+      const sm = document.createElement('small');
+      sm.className = 'st-satz';
+      sm.textContent = `App rechnet ${geld(b.betrag - abw.betrag)} – es zählt der Bankwert (${abw.betrag > 0 ? '+' : '−'}${geld(Math.abs(abw.betrag))})`;
+      li.querySelector('.name').append(sm);
+    }
   }
   if (!z.posten.length && !(z.k.quelle && z.k.quelle.startsWith('depot:'))) neu('<span class="name"><small>Keine Erträge in diesem Jahr.</small></span>', 'st-unter');
   const s = z.stelle;
   if (!s) return;
   const andere = z.geteilt.filter((y) => y !== z).map((y) => y.k.name).join(', ');
-  const li = neu('<span class="name"><span class="n">Freistellungsauftrag</span><small></small></span><span class="wert"></span>', 'tippbar st-unter');
+  const li = neu('<span class="name"><span class="n">Freistellungsauftrag</span><small></small></span><span class="wert"></span>', 'tippbar st-unter st-schlank');
   li.dataset.freistellung = s.id;
-  li.querySelector('small').textContent = !s.abzug ? 'zieht keine deutsche Steuer ab – kein Auftrag nötig'
-    : `${andere ? `gilt zusammen mit ${andere} · ` : ''}dort fallen ≈ ${geldGanz(s.bedarf)} an`;
+  li.querySelector('small').textContent = !s.abzug ? 'kein Auftrag nötig' : andere ? `gemeinsam mit ${andere}` : '';
   li.querySelector('.wert').innerHTML = !s.abzug ? '<small>–</small>' : z.auftrag === 'unbekannt' ? '<small class="offen">eintragen</small>' : geldGanz(s.beantragt);
 }
 
@@ -6785,7 +6798,7 @@ function ueberschreibenErfassen(schluessel) {
   const depot = schluessel.slice('ueberschrieben:'.length);
   const k = haushaltKonten(steuerAnsichtJahr).find((y) => y.quelle === `depot:${depot}`);
   const z = (daten.steuer && daten.steuer[steuerAnsichtJahr]) || {};
-  const text = prompt(`${depotName(depot)}: Kapitalerträge ${steuerAnsichtJahr} laut Bank (€)\n\nIm Online-Banking beim Freistellungsauftrag unter „verbraucht“ oder „verwendet“. Der Wert gilt statt der Rechnung der App – der Unterschied steht als „Abweichung laut Bank“.\nLeer lassen = nur die Rechnung der App.`, z[schluessel] ? zahl(z[schluessel].betrag, 2) : '');
+  const text = prompt(`${depotName(depot)}: laut Bank verwendet ${steuerAnsichtJahr} (€)\n\nIm Online-Banking beim Freistellungsauftrag unter „verbraucht“ oder „verwendet“. Der Wert gilt statt der Rechnung der App – weicht er ab, steht der Unterschied darunter.\nLeer lassen = nur die Rechnung der App.`, z[schluessel] ? zahl(z[schluessel].betrag, 2) : '');
   if (text == null) return;
   daten.steuer = daten.steuer || {};
   const jahr = (daten.steuer[steuerAnsichtJahr] = daten.steuer[steuerAnsichtJahr] || {});
@@ -6886,7 +6899,7 @@ function abgleichZeichnen() {
     const sm = li.querySelector('small');
     const teil = (text, offen) => { const sp = document.createElement('span'); sp.textContent = text; if (offen) sp.className = 'offen-text'; sm.append(sp); };
     teil('Auftrag ');
-    if (x.auftragFehlt) teil('fehlt – eintragen', true); else teil(geld(x.beantragt));
+    if (x.auftragFehlt) teil('fehlt – eintragen', true); else teil(geldGanz(x.beantragt));
     teil(' · verwendet ');
     if (x.luecke) teil('? eintragen', true); else teil(`≈ ${geld(x.verwendet)}`);
     if (x.offen) {
@@ -7526,6 +7539,7 @@ function wpnSpeichern() {
     stueck: 0, investiert: 0, sparplan: null, historieVollstaendig: true, art: wpnWahl.art,
     ...(wpnWahl.isin ? { isin: wpnWahl.isin } : {}),
     ...(vorlage && vorlage.dividende != null ? { dividende: vorlage.dividende } : {}),
+    ...(vorlage && vorlage.dividendeSteuerfrei ? { dividendeSteuerfrei: true } : {}),
     ...(vorlage && vorlage.kosten ? { kosten: vorlage.kosten } : {}),
     ...(vorlage && vorlage.renditeSeitAuflage ? { renditeSeitAuflage: vorlage.renditeSeitAuflage } : {}),
     ...(vorlage && vorlage.depot === 'Mitarbeiterprogramm' ? { gratisAktien: false } : {}),
@@ -7637,6 +7651,11 @@ function positionAnzeigen(id) {
           <input type="text" inputmode="decimal" class="e-dividende" placeholder="keine" value="${p.dividende ? zahl(p.dividende, 2) : ''}"></div>
         <div><label class="feldname">Gratis-Aktien beim Kauf</label>
           <select class="e-gratis"><option value="ja"${hatGratis(p) ? ' selected' : ''}>ja</option><option value="nein"${hatGratis(p) ? '' : ' selected'}>nein</option></select></div>
+      </div>
+      <div class="raster" style="margin-top: 12px">
+        <div><label class="feldname">Dividende steuerfrei</label>
+          <select class="e-divfrei"><option value="nein"${p.dividendeSteuerfrei ? '' : ' selected'}>nein</option><option value="ja"${p.dividendeSteuerfrei ? ' selected' : ''}>ja (Einlagekonto)</option></select></div>
+        <div></div>
       </div>
       <div class="raster" style="margin-top: 12px">
         <div><label class="feldname">Laufende Kosten (% p. a.)</label>
@@ -7989,9 +8008,10 @@ function positionenSpeichern() {
     const rate = rateText ? parseZahl(rateText) : 0;
     const tag = parseInt(card.querySelector('.e-spartag').value, 10);
     if (rate && (!(rate > 0) || !(tag >= 1 && tag <= 28))) { alert(`Bitte Sparrate und Ausführungstag (1–28) bei „${p.name}“ prüfen.`); return; }
-    neu.push([p, stueck, inv, card.querySelector('.e-art').value, card.querySelector('.e-wieder').value === 'ja', dividende, card.querySelector('.e-gratis').value === 'ja', laufend, transaktion, rate ? { betrag: rate, tag } : null]);
+    neu.push([p, stueck, inv, card.querySelector('.e-art').value, card.querySelector('.e-wieder').value === 'ja', dividende, card.querySelector('.e-gratis').value === 'ja', laufend, transaktion, rate ? { betrag: rate, tag } : null, card.querySelector('.e-divfrei').value === 'ja']);
   }
-  for (const [p, stueck, inv, art, wieder, dividende, gratis, laufend, transaktion, sparplan] of neu) {
+  for (const [p, stueck, inv, art, wieder, dividende, gratis, laufend, transaktion, sparplan, divFrei] of neu) {
+    if (divFrei) p.dividendeSteuerfrei = true; else delete p.dividendeSteuerfrei;
     if (sparplan) p.sparplan = { ...(p.sparplan || {}), ...sparplan }; else delete p.sparplan;
     // Kostensätze: Quelle/Stand bleiben, solange sich die Zahlen nicht ändern
     const alt = p.kosten || {};
@@ -8159,6 +8179,7 @@ async function nachtragHolen() {
   // neue Stückzahl (z. B. nach Aktienzusammenlegung); „Investiert“ bleibt
   for (const x of stueckNeu) {
     const p = daten.positionen.find((q) => q.id === x.id);
+    if (p && typeof x.dividendeSteuerfrei === 'boolean') { if (x.dividendeSteuerfrei) p.dividendeSteuerfrei = true; else delete p.dividendeSteuerfrei; }
     if (!p || !(Number.isFinite(x.stueck) && x.stueck > 0)) continue;
     p.stueck = x.stueck;
     // Zusammenlegung (z. B. 5 alte = 1 neue Aktie): frühere Käufe umrechnen – weniger Stück, Kurs entsprechend höher, Betrag gleich
