@@ -568,6 +568,10 @@
   .bf-punkte { margin: 0; padding-left: 20px; line-height: 1.5; }
   .bf-punkte li + li { margin-top: 8px; }
   .bf-punkte.leise { color: var(--text-2); }
+  .bf-mehr summary { font-weight: 600; cursor: pointer; list-style: none; display: flex; justify-content: space-between; }
+  .bf-mehr summary::after { content: '▸'; color: var(--text-3); } .bf-mehr[open] summary::after { content: '▾'; }
+  .bf-mehr summary::-webkit-details-marker { display: none; }
+  .bf-mehr[open] .bf-text { margin: 12px 0; } .bf-mehr #bf-beachte:empty { display: none; }
   #bf-status-knoepfe .knopf { white-space: nowrap; padding-left: 8px; padding-right: 8px; font-size: 15px; }
   .cu-zahlen { display: flex; gap: 22px; align-items: baseline; line-height: 1.05; }
   #cu-summe { padding-top: 16px; padding-bottom: 16px; }
@@ -1378,15 +1382,16 @@
   <section id="ansicht-befund" class="ansicht" hidden>
     <div class="navi"><button class="zurueck" data-aktion="befund-zurueck"><svg><use href="#i-zurueck"/></svg> Zurück</button></div>
     <div class="titel"><h1 id="bf-titel" class="lang"></h1></div>
-    <div class="karte held" id="bf-wirkung"><div class="etikett">Was es bringt</div><div class="betrag cu-zahlen" id="bf-betrag"></div></div>
-    <div class="abschnitt">Worum es geht</div>
-    <div class="karte"><p class="bf-text" id="bf-warum"></p></div>
-    <div class="abschnitt">Deine Zahlen</div>
-    <div class="karte liste-karte"><dl class="zeilen" id="bf-zahlen"></dl></div>
-    <div class="abschnitt">Was du tun kannst</div>
+    <div class="karte held" id="bf-wirkung"><div class="etikett">Was es bringt</div><div class="betrag cu-zahlen" id="bf-betrag"></div><div class="unter" id="bf-kurz" style="margin-top: 6px"></div></div>
+    <div class="abschnitt">So geht's</div>
     <div class="karte"><ul class="bf-punkte" id="bf-tun"></ul></div>
-    <div class="abschnitt">Beachte</div>
-    <div class="karte"><ul class="bf-punkte leise" id="bf-beachte"></ul></div>
+    <div class="abschnitt">Rechnung</div>
+    <div class="karte liste-karte"><dl class="zeilen" id="bf-zahlen"></dl></div>
+    <details class="karte bf-mehr">
+      <summary>Hintergrund und Hinweise</summary>
+      <p class="bf-text" id="bf-warum"></p>
+      <ul class="bf-punkte leise" id="bf-beachte"></ul>
+    </details>
     <div class="abschnitt">Umsetzung</div>
     <div class="karte">
       <div class="unter" id="bf-status-text" style="margin: 0 0 10px"></div>
@@ -1715,7 +1720,7 @@
 <script>
 'use strict';
 
-const APP_VERSION = '2026-12-22.1153'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
+const APP_VERSION = '2026-12-22.1204'; // wird beim Veröffentlichen von werkzeuge/veroeffentlichen.ps1 gesetzt
 const SPEICHER = 'depot-v1';
 const KURS_SPEICHER = 'depot-kurse-v1';
 // Mit Abgleich sichert sich die App bei jeder Änderung selbst (verschlüsselt) – die Datei in OneDrive ist dann nur
@@ -6094,18 +6099,14 @@ function befunde() {
       plan, // für die Freistellungsaufträge: welcher Gewinn in welchem Depot anfällt
       detail: {
         warum: 'Bis zum Sparerpauschbetrag sind Gewinne steuerfrei – aber nur im jeweiligen Jahr, der Rest verfällt am 31.12. Verkaufst du Anteile mit Gewinn und legst das Geld sofort wieder an, ändert sich am Depot fast nichts. Nur dein Einstandskurs steigt: Beim späteren Verkauf ist der steuerpflichtige Gewinn kleiner. Der Haken: Die Gebühren sind heute sicher weg – dein Depot wird dadurch kleiner. Die Steuerersparnis kommt erst beim späteren Verkauf und nur, wenn dann Steuer anfiele. Deshalb plant die App nur Verkäufe, bei denen die Gebühren höchstens ein Drittel der Ersparnis fressen.',
-        zahlen: [['Noch frei bis 31.12.', geldRund(rest)], ['Verkaufen und wieder anlegen', ''],
-          ...plan.map((x) => [x.p.name + (x.etf ? (dk[x.p.depot].wiederkaufAnderswo ? ` → im Depot ${depotName(etfDepot)} wieder anlegen` : ' → als breiter ETF') : ''), `≈\u00a0${geldRund(x.verkauf)} · Kosten ${geld(x.kosten)} (${zahl(x.anteilKosten * 100, 0)}\u00a0% der Ersparnis)`]),
-          ['Gewinn, der steuerfrei wird', `≈\u00a0${geldRund(gewinn)}`],
-          ['Gebühren, Aufschläge und Kursspanne – heute sicher weg', `−\u00a0${geld(kosten)}`],
-          ['Steuer, die später wegfällt – nur, wenn dann Steuer anfiele', `bis ≈\u00a0${geldRund(gewinn * ABGELTUNG)}`],
-          ['Davon fressen die Gebühren', `${zahl((kosten / (gewinn * ABGELTUNG)) * 100, 0)}\u00a0%`],
-          ['Vorteil netto', `höchstens ≈\u00a0${geldRund(netto)}`],
-          ...(jahreBisRente() >= 2 ? [[`Gebühren, wenn du das jedes Jahr bis ${(rentenbeginn() || heute()).getFullYear()} machst`, `≈\u00a0${geldRund(kosten * jahreBisRente())}`]] : [])],
-        tun: [...plan.map((x) => `<b>${x.p.name}:</b> für ≈\u00a0${geldRund(x.verkauf)} verkaufen und ${!x.etf ? 'sofort wieder kaufen – gleicher Betrag, gleicher Handelsplatz, gleicher Tag.'
-            : dk[x.p.depot].wiederkaufAnderswo ? `den Erlös im Depot ${depotName(etfDepot)} wieder anlegen.` : `den Erlös als breiten ETF im Depot ${depotName(etfDepot)} anlegen – spart den Ausgabeaufschlag und senkt die laufenden Kosten.`}`),
-          '<b>Bis Mitte Dezember:</b> Die Abrechnung muss noch im alten Jahr gebucht werden.',
-          '<b>Jedes Jahr wiederholen</b>, solange der Freibetrag nicht von Zinsen und Dividenden aufgebraucht wird.'],
+        kurz: `später weniger Steuer · heute ${geld(kosten)} Gebühren · Frist: Abrechnung noch ${heute().getFullYear()}`,
+        zahlen: [['Gewinn, der steuerfrei wird', `≈\u00a0${geldRund(gewinn)}`],
+          ['Gebühren heute', `−\u00a0${geld(kosten)}`],
+          ['Steuer, die später wegfällt', `bis ≈\u00a0${geldRund(gewinn * ABGELTUNG)}`],
+          ['Vorteil', `bis ≈\u00a0${geldRund(netto)}`]],
+        tun: [...plan.map((x) => `<b>${x.p.name}</b> ≈\u00a0${geldRund(x.verkauf)} verkaufen → ${!x.etf ? 'sofort gleich wieder kaufen (gleicher Handelsplatz, gleicher Tag)'
+            : dk[x.p.depot].wiederkaufAnderswo ? `bei ${depotName(etfDepot)} wieder anlegen` : `als breiten ETF bei ${depotName(etfDepot)} anlegen`}<br><small class="unter">Kosten ${geld(x.kosten)}</small>`),
+          '<span class="unter">Jedes Jahr wiederholen, solange Zinsen und Dividenden den Freibetrag nicht aufbrauchen.</span>'],
         beachte: [...[...new Set(gesperrt.map((g) => g.p))].map((p) => {
             const g = gesperrt.filter((y) => y.p === p).sort((a2, b2) => a2.ab - b2.ab);
             return `${p.name}: ${zahl(g.reduce((s2, y) => s2 + y.stueck, 0), 0)} Aktien noch gesperrt – nächste Freigabe ${deDatum(isoDatum(g[0].ab))} (${zahl(g[0].stueck, 0)} Stück).`;
@@ -6115,6 +6116,8 @@ function befunde() {
           ...ohneKosten.map((x) => `${x.p.name} (${depotName(x.p.depot)}): noch ohne Gebühren gerechnet – fehlen mir noch.`),
           ...(krypto ? ['Bitcoin zählt nicht zum Sparerpauschbetrag: Gewinne sind nach einem Jahr Haltedauer ohnehin steuerfrei, davor gilt eine eigene Freigrenze von 1.000 € – ein Wiederkauf würde die Jahresfrist neu starten.'] : []),
           'Gerechnet mit den Gebühren unter Menü → Meine Daten → Depots & Ordergebühren – vor dem Handeln kurz im Preisverzeichnis prüfen.',
+          'Die Abrechnung muss noch im alten Jahr gebucht sein – am besten bis Mitte Dezember.',
+          ...(jahreBisRente() >= 2 ? [`Jedes Jahr bis ${(rentenbeginn() || heute()).getFullYear()} wiederholt, kosten die Gebühren zusammen ≈\u00a0${geldRund(kosten * jahreBisRente())}.`] : []),
           'Der Vorteil kommt erst, wenn du später verkaufst. Verkaufst du in der Rente nur kleine Beträge im Freibetrag, fällt dort ohnehin wenig Steuer an.',
           'Verkauft werden zuerst die ältesten Anteile („first in, first out“) – die haben meist mehr Gewinn, du brauchst also eher weniger.'],
       },
@@ -6210,10 +6213,14 @@ function befundAnzeigen(schluessel) {
   document.getElementById('bf-titel').textContent = b.titel;
   document.getElementById('bf-wirkung').hidden = !(b.euro > 0);
   if (b.euro > 0) document.getElementById('bf-betrag').innerHTML = b.art === 'jahr'
-    ? `<span>${b.bis ? 'bis ' : '+'}${eurGanz.format(b.euro)}<small>pro Jahr${b.bis ? ', nach Gebühren' : ''}</small></span><span>${b.bis ? 'bis ' : '+'}${eurGanz.format(b.euro * jahre)}<small>bis ${ziel.getFullYear()}</small></span>`
+    ? (b.bis ? `<span>bis ≈ ${eurGanz.format(b.euro)}<small>pro Jahr, nach Gebühren</small></span>`
+      : `<span>+${eurGanz.format(b.euro)}<small>pro Jahr</small></span><span>+${eurGanz.format(b.euro * jahre)}<small>bis ${ziel.getFullYear()}</small></span>`)
     : `<span>+${eurGanz.format(b.euro)}<small>${b.art === 'einmal' ? 'einmalig' : `pro Jahr ab ${ziel.getFullYear()}`}</small></span>`;
   const d = b.detail;
+  document.getElementById('bf-kurz').textContent = d.kurz || '';
+  document.getElementById('bf-kurz').hidden = !d.kurz;
   document.getElementById('bf-warum').textContent = d.warum;
+  document.querySelector('#ansicht-befund .bf-mehr').open = false;
   const dl = document.getElementById('bf-zahlen');
   dl.innerHTML = '';
   for (const [k, w] of d.zahlen) {
